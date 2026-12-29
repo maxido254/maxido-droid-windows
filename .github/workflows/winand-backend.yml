@@ -1,0 +1,64 @@
+name: Optional WinAnd x64 source build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integrate/winand-optional-backend
+    paths:
+      - 'scripts/**'
+      - 'docs/WINAND_BACKEND.md'
+      - 'PORTING_STATUS.md'
+      - 'README.md'
+      - '.github/workflows/winand-backend.yml'
+
+jobs:
+  source-build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Resolve LLVM and Ninja tools
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Tools\Llvm\bin",
+            "$env:ProgramFiles\LLVM\bin"
+          )
+          foreach ($candidate in $candidates) {
+            if (Test-Path (Join-Path $candidate 'clang-cl.exe') -PathType Leaf) {
+              "$candidate" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            }
+          }
+          foreach ($name in @('git', 'cmake', 'ninja', 'clang-cl', 'llvm-rc')) {
+            if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
+              throw "Required source-build tool is unavailable: $name"
+            }
+          }
+          cmake --version
+          clang-cl --version
+
+      - name: Build pinned WinAnd x64 source without downloading Android images
+        shell: pwsh
+        run: |
+          .\scripts\build-winand.ps1 -BuildRoot "$env:RUNNER_TEMP\winand-backend"
+
+      - name: Verify expected WinAnd executables
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
+          $required = @(
+            (Join-Path $root 'winand\bin\winand.exe'),
+            (Join-Path $root 'winandsys\bin\winandsys.exe')
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file -PathType Leaf)) {
+              throw "Expected backend executable was not built: $file"
+            }
+          }
+          & (Join-Path $root 'winand\bin\winand.exe') --help
