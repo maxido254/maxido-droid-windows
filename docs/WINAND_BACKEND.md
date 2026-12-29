@@ -2,7 +2,7 @@
 
 This repository keeps its original Windows-native APK inspection and experimental
 runtime foundations. It can also build a separate, optional WinAnd compatibility
-backend under \`build/winand-backend\`. The backend is not merged into the
+backend under `build/winand-backend`. The backend is not merged into the
 existing ART bridge: WinAnd has its own process model, ART integration,
 Bionic implementation, framework loader, broker, graphics path, package
 launcher, and runtime directory layout.
@@ -15,7 +15,7 @@ launcher, and runtime directory layout.
 - APKs containing only DEX bytecode do not need APK-native ABI translation,
   but still require Android framework compatibility.
 - WinAnd is pinned by the build helper to upstream commit
-  \`c27c112ad0fc3043dcf2697494b1cc60c8c8cb12\` from
+  `c27c112ad0fc3043dcf2697494b1cc60c8c8cb12` from
   [Mubarrat/WinAnd](https://github.com/Mubarrat/WinAnd). This avoids an
   unreviewed moving upstream revision changing the build inputs.
 
@@ -30,34 +30,43 @@ the original bridge mock, but it is not a general-purpose Android emulator.
 ## Prerequisites
 
 Run from an x64 Visual Studio Developer PowerShell on Windows 10/11 x64.
-Install and expose on \`PATH\`:
+Install and expose on `PATH`:
 
 - Git
 - CMake 3.24 or newer
 - Ninja
-- LLVM \`clang-cl\` and \`llvm-rc\`
+- LLVM `clang-cl` and `llvm-rc`
 - Visual Studio C++ linker and Windows SDK (provided by the Developer shell)
 
-The full runtime build stages a pinned Android x86-64 system image and performs
-native preparation. It can require substantial free disk space, CPU time, and
-network data. The source-only mode is useful for checking compilation, but it
-does not create a runnable Android system.
+The source-only build is the default and does not download an Android system
+image. This is deliberate: the pinned upstream revision's own roadmap reports
+that full AOSP preparation is blocked when its native planner encounters
+`callq *%gs:0x1d8` in `libart.so`. The source-only Windows test suite is also
+reported as 58/60, with failures in a broker control-section test and an
+Android 17 WindowSession reply-layout assertion.
+
+The optional AOSP staging path can be attempted with
+`-StageAndroidRuntime`, but it can require substantial free disk space, CPU
+time, and network data, and is expected to hit the documented preparation
+blocker until the upstream translator supports that instruction. A source-only
+build does not create a runnable Android system.
 
 ## Build
 
 From the repository root:
 
-\`\`\`powershell
-# Full backend, including Android system-image staging and framework preparation.
-.\\scripts\\build-winand.ps1
+```powershell
+# Build the Windows x64 WinAnd/WinAndSys source only (no Android image download).
+.\scripts\build-winand.ps1
 
-# Optional source-only compile check. This does NOT support APK launch.
-.\\scripts\\build-winand.ps1 -SourceOnly
-\`\`\`
+# Explicitly attempt the experimental Android system-image staging path.
+# This is currently blocked upstream by libart.so GS-indirect-call preparation.
+.\scripts\build-winand.ps1 -StageAndroidRuntime
+```
 
-The helper clones WinAnd into \`build/winand-backend/_deps/WinAnd\` at the
-pinned commit and builds into \`build/winand-backend/build\`. It does not
-overwrite or modify the existing \`windows_native\` source tree or build
+The helper clones WinAnd into `build/winand-backend/_deps/WinAnd` at the
+pinned commit and builds into `build/winand-backend/build`. It does not
+overwrite or modify the existing `windows_native` source tree or build
 directory. Existing WinAnd checkouts with a different remote or uncommitted
 changes are rejected rather than overwritten.
 
@@ -65,26 +74,26 @@ changes are rejected rather than overwritten.
 
 Use the existing APK inspector first:
 
-\`\`\`powershell
-.\\build\\windows-native\\Release\\apk-inspect.exe "C:\\path\\to\\app.apk"
-\`\`\`
+```powershell
+.\build\windows-native\Release\apk-inspect.exe "C:\path\to\app.apk"
+```
 
-After the full backend build and Android system staging complete:
+Only after Android system staging completes successfully (which is currently blocked upstream):
 
-\`\`\`powershell
-.\\scripts\\run-winand.ps1 -ApkPath "C:\\path\\to\\app.apk"
-\`\`\`
+```powershell
+.\scripts\run-winand.ps1 -ApkPath "C:\path\to\app.apk"
+```
 
-The helper launches the pinned WinAnd CLI with the built WinAndSys runtime.
-App-specific command-line arguments can be forwarded after \`-AppArguments\`
+The helper launches the pinned WinAnd CLI with the built WinAndSys runtime. It refuses to run when the required system framework bundle is absent.
+App-specific command-line arguments can be forwarded after `-AppArguments`
 when using the helper from PowerShell.
 
 ## First target: Kenya History Library
 
 The first test APK inspected in this project is:
 
-- Package: \`com.kenyahistory.library\`
-- Launcher: \`com.kenyahistory.library.MainActivity\`
+- Package: `com.kenyahistory.library`
+- Launcher: `com.kenyahistory.library.MainActivity`
 - DEX: six files
 - Native libraries: none bundled
 - Minimum SDK: 24
@@ -102,7 +111,7 @@ The original WinAnd project identifies its original materials as MIT-licensed
 and retains separate notices/licenses for third-party dependencies. This
 integration fetches the upstream repository at a fixed commit instead of
 copying or flattening its source into this repository. Keep the upstream
-\`LICENSE.md\`, \`LICENSING.md\`, \`THIRD-PARTY-NOTICES.md\`, and component
+`LICENSE.md`, `LICENSING.md`, `THIRD-PARTY-NOTICES.md`, and component
 notices with any redistributed WinAnd source or runtime binaries. Do not
 relicense third-party material as MIT.
 
