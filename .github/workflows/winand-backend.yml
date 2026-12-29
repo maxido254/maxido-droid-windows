@@ -67,6 +67,10 @@ jobs:
             }
           }
           & (Join-Path $root 'winand\bin\winand.exe') --help
+          & (Join-Path $root 'winand\bin\winand.exe') app run --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "WinAnd app run help smoke test failed with exit code $LASTEXITCODE."
+          }
 
           if ($LASTEXITCODE -ne 0) {
             throw "WinAnd CTest checks failed with exit code $LASTEXITCODE."
