@@ -168,6 +168,9 @@ if(WIN32)
                  apk-run art-bridge-contract-tests art-host-services-tests network-service-tests native-library-service-tests elf-loader-tests arm64-interpreter-tests binder-tests audio-service-tests framework-services-tests
                  mock-art-runtime runtime-integration-tests atl_windows_platform apk-runner windows-platform-tests)
     if(TARGET ${target})
+      # Windows SDK headers define min/max macros unless disabled. Keep these
+      # definitions consistent across runtime sources and their test consumers.
+      target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
       if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- /EHsc /Zc:__cplusplus)
       else()
@@ -177,6 +180,7 @@ if(WIN32)
   endforeach()
 
   if(TARGET art-bridge-c-header-tests)
+    target_compile_definitions(art-bridge-c-header-tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     if(MSVC)
       target_compile_options(art-bridge-c-header-tests PRIVATE /W4)
     else()
