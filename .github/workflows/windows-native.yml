@@ -40,6 +40,16 @@ jobs:
         run: cmake --build build/windows-native --config Release --parallel
       - name: Run all runtime foundation and Win32 platform tests (including package/native library staging)
         run: ctest --test-dir build/windows-native -C Release --output-on-failure
+      - name: Verify required runtime DLLs are staged
+        shell: pwsh
+        run: |
+          $required = @('libz.dll')
+          foreach ($name in $required) {
+            $path = Join-Path 'build/windows-native/Release' $name
+            if (-not (Test-Path $path -PathType Leaf)) {
+              throw "Required runtime dependency is missing from the Release output: $path"
+            }
+          }
       - name: Upload native Windows outputs
         uses: actions/upload-artifact@v4
         with:
@@ -52,3 +62,5 @@ jobs:
             build/windows-native/Release/elf-inspect.exe
             build/windows-native/Release/apk-native-audit.exe
             build/windows-native/Release/apk-native-install.exe
+
+            build/windows-native/Release/libz.dll
