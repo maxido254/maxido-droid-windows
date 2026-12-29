@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [switch]$SourceOnly,
+    [switch]$StageAndroidRuntime,
     [string]$BuildRoot = ""
 )
 
@@ -94,11 +94,11 @@ if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $upstreamCommit) {
     throw "WinAnd source revision mismatch. Expected $upstreamCommit; found $actualCommit."
 }
 
-$fetchAosp = if ($SourceOnly) { "OFF" } else { "ON" }
-if ($SourceOnly) {
-    Write-Warning "SourceOnly disables Android system-image staging. The resulting binaries cannot launch APKs."
+$fetchAosp = if ($StageAndroidRuntime) { "ON" } else { "OFF" }
+if (-not $StageAndroidRuntime) {
+    Write-Warning "Default source-only mode skips Android system-image staging. It validates the Windows source build but cannot launch APKs."
 } else {
-    Write-Warning "Full runtime mode downloads and stages the pinned Android x86-64 system image and prepares native translation data. This can require substantial disk space, CPU time, and network data."
+    Write-Warning "Android system-image staging is experimental, can require substantial disk space/CPU/network data, and the pinned upstream revision currently documents an unresolved libart.so GS-indirect-call preparation blocker."
 }
 
 $oldCc = $env:CC
@@ -141,7 +141,7 @@ if (-not (Test-Path $winandsysExe -PathType Leaf)) {
     throw "The WinAndSys broker was not produced: $winandsysExe"
 }
 
-if (-not $SourceOnly) {
+if ($StageAndroidRuntime) {
     $frameworkBundle = Join-Path $runtimeDir "android\framework-bundle.bin"
     if (-not (Test-Path $frameworkBundle -PathType Leaf)) {
         throw "Android runtime staging did not produce $frameworkBundle. The upstream AOSP preparation step may have failed or changed."
@@ -153,7 +153,7 @@ if (-not $SourceOnly) {
     Write-Host "Run an APK with: .\scripts\run-winand.ps1 -ApkPath <path-to-apk>"
 } else {
     Write-Host ""
-    Write-Host "WinAnd source-only build completed. No Android system image was staged, so APK launch is unavailable." -ForegroundColor Yellow
+    Write-Host "WinAnd source-only build completed. No Android system image was staged, so APK launch is unavailable. Use -StageAndroidRuntime only when testing the currently experimental AOSP preparation path." -ForegroundColor Yellow
     Write-Host "CLI:       $winandExe"
     Write-Host "WinAndSys: $runtimeDir"
 }
