@@ -152,20 +152,27 @@ $oldCc = $env:CC
 $oldCxx = $env:CXX
 $oldRc = $env:RC
 $oldPath = $env:PATH
+$clangClPath = Join-Path $llvmBin "clang-cl.exe"
+$llvmRcPath = Join-Path $llvmBin "llvm-rc.exe"
+# CMake writes the RC compiler path into CMakeRCCompiler.cmake as a quoted
+# string. Use forward slashes so Windows path segments such as \a are not
+# interpreted as CMake escape sequences.
+$clangClCmakePath = $clangClPath.Replace("\", "/")
+$llvmRcCmakePath = $llvmRcPath.Replace("\", "/")
 try {
     $env:PATH = "$llvmBin;$oldPath"
-    $env:CC = Join-Path $llvmBin "clang-cl.exe"
-    $env:CXX = Join-Path $llvmBin "clang-cl.exe"
-    $env:RC = Join-Path $llvmBin "llvm-rc.exe"
+    $env:CC = $clangClPath
+    $env:CXX = $clangClPath
+    $env:RC = $llvmRcPath
 
     $configureArgs = @(
         "-S", $sourceDir,
         "-B", $buildDir,
         "-G", "Ninja",
         "-DCMAKE_BUILD_TYPE=$Configuration",
-        "-DCMAKE_C_COMPILER=$(Join-Path $llvmBin 'clang-cl.exe')",
-        "-DCMAKE_CXX_COMPILER=$(Join-Path $llvmBin 'clang-cl.exe')",
-        "-DCMAKE_RC_COMPILER=$(Join-Path $llvmBin 'llvm-rc.exe')",
+        "-DCMAKE_C_COMPILER=$clangClCmakePath",
+        "-DCMAKE_CXX_COMPILER=$clangClCmakePath",
+        "-DCMAKE_RC_COMPILER=$llvmRcCmakePath",
         "-DWINAND_BUILD_DEVTOOLS=OFF",
         "-DWINAND_FETCH_AOSP_PREBUILTS=$fetchAosp",
         "-DWINAND_PATCHED_ART_DIR="
