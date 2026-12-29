@@ -6,6 +6,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+# StrictMode treats LASTEXITCODE as undefined until an external process runs.
+$global:LASTEXITCODE = 0
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 if ($env:OS -ne "Windows_NT") {
@@ -57,8 +59,10 @@ $null = Get-RequiredCommand "ninja"
 $null = Get-RequiredCommand "clang-cl"
 $null = Get-RequiredCommand "llvm-rc"
 
-$cmakeVersionLine = (& $cmake --version | Select-Object -First 1)
-if ($LASTEXITCODE -ne 0 -or $cmakeVersionLine -notmatch "cmake version ([0-9]+\.[0-9]+\.[0-9]+)") {
+$cmakeVersionOutput = & $cmake --version
+$cmakeExitCode = $LASTEXITCODE
+$cmakeVersionLine = $cmakeVersionOutput | Select-Object -First 1
+if ($cmakeExitCode -ne 0 -or $cmakeVersionLine -notmatch "cmake version ([0-9]+\.[0-9]+\.[0-9]+)") {
     throw "Could not determine the installed CMake version."
 }
 $cmakeVersion = [version]$Matches[1]
