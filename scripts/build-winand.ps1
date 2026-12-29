@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
     [switch]$StageAndroidRuntime,
+    [ValidateSet("Debug", "Release")]
+    [string]$Configuration = "Debug",
     [string]$BuildRoot = ""
 )
 
@@ -117,7 +119,7 @@ try {
         "-S", $sourceDir,
         "-B", $buildDir,
         "-G", "Ninja",
-        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_BUILD_TYPE=$Configuration",
         "-DCMAKE_C_COMPILER=clang-cl",
         "-DCMAKE_CXX_COMPILER=clang-cl",
         "-DCMAKE_RC_COMPILER=llvm-rc",
@@ -125,6 +127,7 @@ try {
         "-DWINAND_FETCH_AOSP_PREBUILTS=$fetchAosp",
         "-DWINAND_PATCHED_ART_DIR="
     )
+    Write-Host "Build configuration: $Configuration" -ForegroundColor Cyan
     Invoke-Checked $cmake $configureArgs "Configure the optional WinAnd backend"
 
     Invoke-Checked $cmake @("--build", $buildDir, "--parallel") "Build WinAnd and WinAndSys"
