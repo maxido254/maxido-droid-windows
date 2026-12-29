@@ -58,8 +58,6 @@ function Invoke-Checked {
 $git = Get-RequiredCommand "git"
 $cmake = Get-RequiredCommand "cmake"
 $null = Get-RequiredCommand "ninja"
-$null = Get-RequiredCommand "clang-cl"
-$null = Get-RequiredCommand "llvm-rc"
 
 $cmakeVersionOutput = & $cmake --version
 $cmakeExitCode = $LASTEXITCODE
@@ -100,6 +98,49 @@ if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $upstreamCommit) {
     throw "WinAnd source revision mismatch. Expected $upstreamCommit; found $actualCommit."
 }
 
+# Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
+# compiler, LLD linker, objdump and readobj must all come from the same version.
+$llvmVersion = "21.1.8"
+$llvmAsset = "clang+llvm-$llvmVersion-x86_64-pc-windows-msvc.tar.xz"
+$llvmRoot = Join-Path $BuildRoot "_tools\llvm-$llvmVersion"
+$llvmCache = Join-Path $BuildRoot "_tools\downloads"
+$llvmBin = Join-Path $llvmRoot "bin"
+$stageScript = Join-Path $sourceDir "devtools\cmake\StageDebugDependency.cmake"
+if (-not (Test-Path $stageScript -PathType Leaf)) {
+    throw "Pinned WinAnd dependency staging script is missing: $stageScript"
+}
+$llvmRelease = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion"
+$llvmSource = "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-$llvmVersion"
+$stageArgs = @(
+    "-DCACHE_DIR=$llvmCache",
+    "-DDESTINATION=$llvmRoot",
+    "-DARCHIVE_NAME=$llvmAsset",
+    "-DURL=$llvmRelease/clang%2Bllvm-$llvmVersion-x86_64-pc-windows-msvc.tar.xz",
+    "-DSHA256=749d22f565fcd5718dbed06512572d0e5353b502c03fe1f7f17ee8b8aca21a47",
+    "-DREQUIRED_FILE=bin/clang-cl.exe",
+    "-DREQUIRED_FILES=bin/clang.exe;bin/ld.lld.exe;bin/llvm-rc.exe;bin/llvm-objdump.exe;bin/llvm-readobj.exe",
+    "-DLLVM_LICENSE_URL=$llvmSource/llvm/LICENSE.TXT",
+    "-DLLVM_LICENSE_HASH=8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+    "-DLLDB_LICENSE_URL=$llvmSource/lldb/LICENSE.TXT",
+    "-DLLDB_LICENSE_HASH=76be4deddeef87f6fa9940f4992a9506c7bb222af60eb3b2a47cf65719528bbe",
+    "-DCLANG_LICENSE_URL=$llvmSource/clang/LICENSE.TXT",
+    "-DCLANG_LICENSE_HASH=ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
+    "-P", $stageScript
+)
+Invoke-Checked $cmake $stageArgs "Stage checksum-verified LLVM $llvmVersion and upstream license notices"
+
+foreach ($requiredTool in @("clang-cl.exe", "clang.exe", "ld.lld.exe", "llvm-rc.exe", "llvm-objdump.exe", "llvm-readobj.exe")) {
+    $toolPath = Join-Path $llvmBin $requiredTool
+    if (-not (Test-Path $toolPath -PathType Leaf)) {
+        throw "Pinned LLVM $llvmVersion distribution is missing $toolPath"
+    }
+}
+$llvmVersionLine = & (Join-Path $llvmBin "clang-cl.exe") --version | Select-Object -First 1
+if ($llvmVersionLine -notmatch "clang version $llvmVersion") {
+    throw "Expected LLVM $llvmVersion, but found: $llvmVersionLine"
+}
+Write-Host "Using pinned toolchain: $llvmVersionLine" -ForegroundColor Green
+
 $fetchAosp = if ($StageAndroidRuntime) { "ON" } else { "OFF" }
 if (-not $StageAndroidRuntime) {
     Write-Warning "Default source-only mode skips Android system-image staging. It validates the Windows source build but cannot launch APKs."
@@ -110,19 +151,21 @@ if (-not $StageAndroidRuntime) {
 $oldCc = $env:CC
 $oldCxx = $env:CXX
 $oldRc = $env:RC
+$oldPath = $env:PATH
 try {
-    $env:CC = "clang-cl"
-    $env:CXX = "clang-cl"
-    $env:RC = "llvm-rc"
+    $env:PATH = "$llvmBin;$oldPath"
+    $env:CC = Join-Path $llvmBin "clang-cl.exe"
+    $env:CXX = Join-Path $llvmBin "clang-cl.exe"
+    $env:RC = Join-Path $llvmBin "llvm-rc.exe"
 
     $configureArgs = @(
         "-S", $sourceDir,
         "-B", $buildDir,
         "-G", "Ninja",
         "-DCMAKE_BUILD_TYPE=$Configuration",
-        "-DCMAKE_C_COMPILER=clang-cl",
-        "-DCMAKE_CXX_COMPILER=clang-cl",
-        "-DCMAKE_RC_COMPILER=llvm-rc",
+        "-DCMAKE_C_COMPILER=$(Join-Path $llvmBin 'clang-cl.exe')",
+        "-DCMAKE_CXX_COMPILER=$(Join-Path $llvmBin 'clang-cl.exe')",
+        "-DCMAKE_RC_COMPILER=$(Join-Path $llvmBin 'llvm-rc.exe')",
         "-DWINAND_BUILD_DEVTOOLS=OFF",
         "-DWINAND_FETCH_AOSP_PREBUILTS=$fetchAosp",
         "-DWINAND_PATCHED_ART_DIR="
@@ -136,6 +179,7 @@ finally {
     $env:CC = $oldCc
     $env:CXX = $oldCxx
     $env:RC = $oldRc
+    $env:PATH = $oldPath
 }
 
 $winandBin = Join-Path $buildDir "winand\bin"
