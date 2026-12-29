@@ -41,9 +41,13 @@ Install and expose on `PATH`:
 The source-only build is the default and does not download an Android system
 image. This is deliberate: the pinned upstream revision's own roadmap reports
 that full AOSP preparation is blocked when its native planner encounters
-`callq *%gs:0x1d8` in `libart.so`. The source-only Windows test suite is also
-reported as 58/60, with failures in a broker control-section test and an
-Android 17 WindowSession reply-layout assertion.
+`callq *%gs:0x1d8` in `libart.so`. The upstream project reports 58/60 passing tests in its full Windows Debug
+suite; the two documented upstream blockers are broker control-section
+creation and an Android 17 WindowSession reply-layout assertion. This
+repository's focused integration job disables optional DevTools and AOSP
+staging, so it runs the 52-test core suite with those same two known blockers
+excluded. The CI test build uses Debug because that is the upstream-reported
+CTest baseline; Release can be selected separately for optimized binaries.
 
 The optional AOSP staging path can be attempted with
 `-StageAndroidRuntime`, but it can require substantial free disk space, CPU
@@ -57,7 +61,10 @@ From the repository root:
 
 ```powershell
 # Build the Windows x64 WinAnd/WinAndSys source only (no Android image download).
-.\scripts\build-winand.ps1
+.\scripts\build-winand.ps1  # Debug by default; run the upstream core test baseline
+
+# Build optimized Windows x64 binaries instead:
+.\scripts\build-winand.ps1 -Configuration Release
 
 # Explicitly attempt the experimental Android system-image staging path.
 # This is currently blocked upstream by libart.so GS-indirect-call preparation.
