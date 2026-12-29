@@ -24,6 +24,25 @@ ctest --test-dir build/windows-native -C Release --output-on-failure
 
 The vcpkg manifest installs zlib. **Keep `libz.dll` in the same directory as the downloaded `.exe` files**; the Windows release artifact includes it and the CI job fails if it is missing. Do not copy the executables alone. Winsock, D3D11, DXGI, XAudio2, WASAPI and COM use Windows SDK/system libraries. For the ANGLE adapter, deploy compatible `libEGL.dll` and `libGLESv2.dll` beside the host. Vulkan symbol dispatch requires the system Vulkan loader (`vulkan-1.dll`) and an installed Vulkan runtime/driver. Those optional graphics binaries are not bundled in this source archive.
 
+## Optional x64 WinAnd backend
+
+For a separate Android x86-64 runtime with real ART/framework integration, this repository now provides an optional, pinned WinAnd backend. It builds in its own directory and does not replace or disrupt the existing APK inspector and experimental host tools.
+
+From an x64 Windows Developer PowerShell, install Git, CMake 3.24+, Ninja, LLVM `clang-cl`/`llvm-rc`, Visual Studio C++ tools, and the Windows SDK. Then run:
+
+```powershell
+# Full Android x86-64 runtime build (downloads/stages Android system artifacts).
+.\scripts\build-winand.ps1
+
+# Source-only build check; cannot launch Android apps.
+.\scripts\build-winand.ps1 -SourceOnly
+
+# After the full build, run an APK:
+.\scripts\run-winand.ps1 -ApkPath "C:\path\to\app.apk"
+```
+
+WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 guest code. The first candidate APK, `com.kenyahistory.library`, contains six DEX files and no APK-native libraries, making it a useful x86-64 test target. APK execution is not guaranteed: WinAnd's documented Android window/input, Binder, graphics and ART compiled-code/JIT limitations still apply. See [the backend guide](docs/WINAND_BACKEND.md) for the pinned upstream revision, prerequisites, licensing, build modes and test procedure.
+
 ## Tools
 
 - `apk-runner.exe`: Win32 APK inspection and host-side staging UI. It is not yet a full Android app launcher.
