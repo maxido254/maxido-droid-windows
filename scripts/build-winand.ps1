@@ -1,0 +1,159 @@
+[CmdletBinding()]
+param(
+    [switch]$SourceOnly,
+    [string]$BuildRoot = ""
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
+if ($env:OS -ne "Windows_NT") {
+    throw "WinAnd is a native Windows backend. Run this script on Windows 10/11 x64."
+}
+if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne "X64") {
+    throw "The pinned WinAnd backend currently targets Windows x64."
+}
+
+if ([string]::IsNullOrWhiteSpace($BuildRoot)) {
+    $BuildRoot = Join-Path $repoRoot "build\winand-backend"
+}
+$BuildRoot = [System.IO.Path]::GetFullPath($BuildRoot)
+$checkoutRoot = Join-Path $BuildRoot "_deps"
+$sourceDir = Join-Path $checkoutRoot "WinAnd"
+$buildDir = Join-Path $BuildRoot "build"
+
+$upstreamUrl = "https://github.com/Mubarrat/WinAnd.git"
+$upstreamCommit = "c27c112ad0fc3043dcf2697494b1cc60c8c8cb12"
+
+function Get-RequiredCommand {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    $command = Get-Command -Name $Name -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandType -eq "Application" } |
+        Select-Object -First 1
+    if ($null -eq $command) {
+        throw "Required tool '$Name' was not found on PATH. Use an x64 Visual Studio Developer PowerShell with LLVM/clang-cl, llvm-rc, Ninja, CMake 3.24+, and Git installed."
+    }
+    return $command.Source
+}
+
+function Invoke-Checked {
+    param(
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [Parameter(Mandatory = $true)][string]$Description
+    )
+    Write-Host ""
+    Write-Host "==> $Description" -ForegroundColor Cyan
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Description failed with exit code $LASTEXITCODE."
+    }
+}
+
+$git = Get-RequiredCommand "git"
+$cmake = Get-RequiredCommand "cmake"
+$null = Get-RequiredCommand "ninja"
+$null = Get-RequiredCommand "clang-cl"
+$null = Get-RequiredCommand "llvm-rc"
+
+$cmakeVersionLine = (& $cmake --version | Select-Object -First 1)
+if ($LASTEXITCODE -ne 0 -or $cmakeVersionLine -notmatch "cmake version ([0-9]+\.[0-9]+\.[0-9]+)") {
+    throw "Could not determine the installed CMake version."
+}
+$cmakeVersion = [version]$Matches[1]
+if ($cmakeVersion -lt [version]"3.24.0") {
+    throw "CMake 3.24 or newer is required; found $cmakeVersion."
+}
+
+New-Item -ItemType Directory -Force -Path $checkoutRoot | Out-Null
+if (Test-Path $sourceDir) {
+    if (-not (Test-Path (Join-Path $sourceDir ".git"))) {
+        throw "The WinAnd checkout path exists but is not a Git repository: $sourceDir"
+    }
+    $origin = (& $git -C $sourceDir remote get-url origin 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $origin -notmatch "^https://github\.com/Mubarrat/WinAnd(\.git)?$") {
+        throw "The existing WinAnd checkout has an unexpected origin. Move it aside instead of overwriting it: $sourceDir"
+    }
+    $dirty = @(& $git -C $sourceDir status --porcelain)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not inspect the existing WinAnd checkout."
+    }
+    if ($dirty.Count -gt 0) {
+        throw "The existing WinAnd checkout has local changes. Preserve or move it before running this pinned build: $sourceDir"
+    }
+} else {
+    Invoke-Checked $git @("clone", "--filter=blob:none", "--no-checkout", $upstreamUrl, $sourceDir) "Clone the WinAnd source repository"
+}
+
+Invoke-Checked $git @("-C", $sourceDir, "fetch", "--depth", "1", "origin", $upstreamCommit) "Fetch the pinned WinAnd revision"
+Invoke-Checked $git @("-C", $sourceDir, "checkout", "--detach", $upstreamCommit) "Select the pinned WinAnd revision"
+
+$actualCommit = (& $git -C $sourceDir rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $upstreamCommit) {
+    throw "WinAnd source revision mismatch. Expected $upstreamCommit; found $actualCommit."
+}
+
+$fetchAosp = if ($SourceOnly) { "OFF" } else { "ON" }
+if ($SourceOnly) {
+    Write-Warning "SourceOnly disables Android system-image staging. The resulting binaries cannot launch APKs."
+} else {
+    Write-Warning "Full runtime mode downloads and stages the pinned Android x86-64 system image and prepares native translation data. This can require substantial disk space, CPU time, and network data."
+}
+
+$oldCc = $env:CC
+$oldCxx = $env:CXX
+$oldRc = $env:RC
+try {
+    $env:CC = "clang-cl"
+    $env:CXX = "clang-cl"
+    $env:RC = "llvm-rc"
+
+    $configureArgs = @(
+        "-S", $sourceDir,
+        "-B", $buildDir,
+        "-G", "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_C_COMPILER=clang-cl",
+        "-DCMAKE_CXX_COMPILER=clang-cl",
+        "-DCMAKE_RC_COMPILER=llvm-rc",
+        "-DWINAND_BUILD_DEVTOOLS=OFF",
+        "-DWINAND_FETCH_AOSP_PREBUILTS=$fetchAosp",
+        "-DWINAND_PATCHED_ART_DIR="
+    )
+    Invoke-Checked $cmake $configureArgs "Configure the optional WinAnd backend"
+
+    Invoke-Checked $cmake @("--build", $buildDir, "--parallel") "Build WinAnd and WinAndSys"
+}
+finally {
+    $env:CC = $oldCc
+    $env:CXX = $oldCxx
+    $env:RC = $oldRc
+}
+
+$winandExe = Join-Path $buildDir "winand\bin\winand.exe"
+$runtimeDir = Join-Path $buildDir "winandsys\bin"
+$winandsysExe = Join-Path $runtimeDir "winandsys.exe"
+if (-not (Test-Path $winandExe -PathType Leaf)) {
+    throw "The WinAnd CLI was not produced: $winandExe"
+}
+if (-not (Test-Path $winandsysExe -PathType Leaf)) {
+    throw "The WinAndSys broker was not produced: $winandsysExe"
+}
+
+if (-not $SourceOnly) {
+    $frameworkBundle = Join-Path $runtimeDir "android\framework-bundle.bin"
+    if (-not (Test-Path $frameworkBundle -PathType Leaf)) {
+        throw "Android runtime staging did not produce $frameworkBundle. The upstream AOSP preparation step may have failed or changed."
+    }
+    Write-Host ""
+    Write-Host "WinAnd backend build and Android framework staging completed." -ForegroundColor Green
+    Write-Host "CLI:       $winandExe"
+    Write-Host "WinAndSys: $runtimeDir"
+    Write-Host "Run an APK with: .\scripts\run-winand.ps1 -ApkPath <path-to-apk>"
+} else {
+    Write-Host ""
+    Write-Host "WinAnd source-only build completed. No Android system image was staged, so APK launch is unavailable." -ForegroundColor Yellow
+    Write-Host "CLI:       $winandExe"
+    Write-Host "WinAndSys: $runtimeDir"
+}
