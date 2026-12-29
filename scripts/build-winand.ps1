@@ -100,7 +100,7 @@ if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $upstreamCommit) {
 
 # Apply a narrowly scoped validation-order fix after verifying the pinned source.
 # Invalid names must be rejected before runtime discovery.
-$serviceSource = Join-Path $sourceDir "winand\src\internal\service.cpp"
+$serviceSource = Join-Path $sourceDir "winand\winand\src\internal\service.cpp"
 $serviceText = [System.IO.File]::ReadAllText($serviceSource)
 $oldOrder = @"
     const auto runtime = winand::cli::Select(PathText(selected));
