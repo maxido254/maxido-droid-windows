@@ -31,8 +31,11 @@ For a separate Android x86-64 runtime with real ART/framework integration, this 
 From an x64 Windows Developer PowerShell, install Git, CMake 3.24+, Ninja, LLVM `clang-cl`/`llvm-rc`, Visual Studio C++ tools, and the Windows SDK. Then run:
 
 ```powershell
-# Build WinAnd/WinAndSys for Windows x64 without downloading the Android image.
+# Build and test the WinAnd/WinAndSys Windows x64 Debug source (no Android image download).
 .\scripts\build-winand.ps1
+
+# Build optimized Release binaries when needed.
+.\scripts\build-winand.ps1 -Configuration Release
 
 # Optionally attempt Android system-image staging (currently blocked upstream).
 .\scripts\build-winand.ps1 -StageAndroidRuntime
@@ -41,7 +44,7 @@ From an x64 Windows Developer PowerShell, install Git, CMake 3.24+, Ninja, LLVM 
 .\scripts\run-winand.ps1 -ApkPath "C:\path\to\app.apk"
 ```
 
-WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 guest code. The first candidate APK, `com.kenyahistory.library`, contains six DEX files and no APK-native libraries, making it a useful x86-64 test target. Important: the pinned upstream revision currently documents an unresolved AOSP preparation failure at `callq *%gs:0x1d8` in `libart.so`; the source-only build does not produce a runnable Android system. Its source-only Windows test suite is reported as 58/60. Even after that blocker is resolved, WinAnd's documented Android window/input, Binder, graphics and ART compiled-code/JIT limitations still apply. See [the backend guide](docs/WINAND_BACKEND.md) for details.
+WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 guest code. The first candidate APK, `com.kenyahistory.library`, contains six DEX files and no APK-native libraries, making it a useful x86-64 test target. Important: the pinned upstream revision currently documents an unresolved AOSP preparation failure at `callq *%gs:0x1d8` in `libart.so`; the source-only build does not produce a runnable Android system. The upstream full Windows Debug suite is reported as 58/60; this repository's focused CI runs the 52-test core suite with the same two documented upstream blockers excluded. Even after that blocker is resolved, WinAnd's documented Android window/input, Binder, graphics and ART compiled-code/JIT limitations still apply. See [the backend guide](docs/WINAND_BACKEND.md) for details.
 
 ## Tools
 
