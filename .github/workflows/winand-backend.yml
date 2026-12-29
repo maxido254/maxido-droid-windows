@@ -1,4 +1,4 @@
-name: Optional WinAnd x64 source build
+name: Optional WinAnd x64 Debug source build
 
 on:
   workflow_dispatch:
@@ -43,16 +43,16 @@ jobs:
           cmake --version
           clang-cl --version
 
-      - name: Build pinned WinAnd x64 source without downloading Android images
+      - name: Build pinned WinAnd x64 Debug source without downloading Android images
         shell: pwsh
         run: |
           .\scripts\build-winand.ps1 -BuildRoot "$env:RUNNER_TEMP\winand-backend"
 
-      - name: Run upstream tests except two documented blockers
+      - name: Run core CTest suite except two documented upstream blockers
         shell: pwsh
         run: |
           $build = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
-          # Upstream currently documents failures in these two tests:
+          # Match the upstream Debug CTest baseline and exclude only its two documented blockers:
           # broker control-section creation and Android 17 WindowSession reply layout.
           ctest --test-dir $build --output-on-failure -E 'winand\.service_lifecycle|winandsys\.binder_services'
           if ($LASTEXITCODE -ne 0) {
