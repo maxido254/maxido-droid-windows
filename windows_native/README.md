@@ -20,7 +20,7 @@ cmake --build build/windows-native --config Release --parallel
 ctest --test-dir build/windows-native -C Release --output-on-failure
 ```
 
-The vcpkg manifest installs zlib. D3D11, DXGI, XAudio2 and Winsock use Windows SDK/system libraries.
+The vcpkg manifest installs zlib. Keep `libz.dll` beside every executable that uses APK inspection; the CI artifact includes this runtime dependency. D3D11, DXGI, XAudio2 and Winsock use Windows SDK/system libraries.
 
 ## Tools
 
