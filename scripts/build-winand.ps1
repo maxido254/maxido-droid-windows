@@ -98,6 +98,15 @@ if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $upstreamCommit) {
     throw "WinAnd source revision mismatch. Expected $upstreamCommit; found $actualCommit."
 }
 
+# Apply a narrowly scoped validation-order fix. Invalid service names must be
+# rejected before runtime discovery, which otherwise masks input validation.
+$servicePatch = Join-Path $repoRoot "scripts\patches\winand-service-name-validation.patch"
+if (-not (Test-Path $servicePatch -PathType Leaf)) {
+    throw "Required WinAnd compatibility patch is missing: $servicePatch"
+}
+Invoke-Checked $git @("-C", $sourceDir, "apply", "--check", $servicePatch) "Validate the WinAnd service-name patch"
+Invoke-Checked $git @("-C", $sourceDir, "apply", $servicePatch) "Apply the WinAnd service-name validation fix"
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
