@@ -1,0 +1,57 @@
+# Linux-hosted ART proof-of-execution. This does not prove native Windows ART support.
+name: Linux reference ART execution (not Windows-native acceptance)
+on: workflow_dispatch
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake meson ninja-build pkg-config \
+            libgtk-4-dev libvulkan-dev libopenxr-dev libwayland-dev libportal-dev \
+            libsqlite3-dev libavcodec-dev libdrm-dev libgudev-1.0-dev libswscale-dev \
+            libwebkitgtk-6.0-dev libfontconfig-dev openjdk-21-jdk ant aapt autoconf \
+            libtool dalvik-exchange
+      - name: Get the ART sources
+        run: |
+          git clone https://github.com/killerdevildog/android_translation_layer atl
+          git -C atl checkout 4ed75fbf
+          git -C atl submodule update --init --recursive
+      - name: Build ART
+        run: |
+          cmake -S atl -B atl/build
+          cmake --build atl/build --target art_standalone 2>&1 | tee build.log
+      - name: Run our program on ART
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac --release 8 Main.java
+          dalvik-exchange --dex --output=main.dex Main.class
+          B="$PWD/atl/build"
+          export ANDROID_DATA="$(mktemp -d)"
+          export LD_LIBRARY_PATH="$B/lib:$B/lib/art:$B/lib/java/dex/art/natives${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+          VM="$(find "$B/bin" -maxdepth 1 -name 'dalvikvm*' -print | sort | head -n 1)"
+          if [[ -z "$VM" || ! -x "$VM" ]]; then
+            echo "No executable ART dalvikvm binary found in $B/bin" >&2
+            find "$B" -maxdepth 3 -type f -name 'dalvikvm*' -print >&2 || true
+            exit 1
+          fi
+
+          mapfile -t BOOT_JARS < <(find "$B/lib/java/dex/art" -maxdepth 1 -type f -name '*.jar' -print | sort)
+          if [[ ${#BOOT_JARS[@]} -eq 0 ]]; then
+            echo "No ART boot-classpath JARs found" >&2
+            exit 1
+          fi
+          BOOT="$(IFS=:; echo "${BOOT_JARS[*]}")"
+          echo "Running with ART binary: $VM"
+          "$VM" -Xbootclasspath:"$BOOT" -cp main.dex Main 2>&1 | tee run.log
+          grep -F "Hello from ART (Dalvik), sum = 5050" run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: '*.log'

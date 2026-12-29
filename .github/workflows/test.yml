@@ -1,0 +1,16 @@
+name: test
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile all Python modules
+        run: python -m compileall -q .
+      - name: Test probe and compatibility helpers
+        run: python -m unittest -v
+      - name: Test experimental Dex interpreter
+        run: python tests.py

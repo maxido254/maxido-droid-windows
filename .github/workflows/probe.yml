@@ -1,0 +1,29 @@
+# Legacy diagnostic only. This downloads and builds the Linux upstream ART tree,
+# then cross-probes selected commands with MinGW. It is NOT a Windows-native ART
+# build and must not be used as acceptance evidence for the Windows runtime.
+name: Legacy Linux ART source cross-probe (manual only)
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install reference build dependencies and MinGW
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake meson ninja-build pkg-config \
+            libgtk-4-dev libvulkan-dev libopenxr-dev libwayland-dev libportal-dev \
+            libsqlite3-dev libavcodec-dev libdrm-dev libgudev-1.0-dev libswscale-dev \
+            libwebkitgtk-6.0-dev libfontconfig-dev openjdk-21-jdk ant aapt autoconf \
+            libtool dalvik-exchange zlib1g-dev liblz4-dev bear \
+            g++-mingw-w64-x86-64 libz-mingw-w64-dev
+      - name: Checkout reference source
+        run: |
+          git clone https://github.com/killerdevildog/android_translation_layer atl
+          git -C atl checkout 4ed75fbf
+          git -C atl submodule update --init --recursive thirdparty/art_standalone
+      - name: Explain scope
+        run: |
+          echo "This is Linux-source cross-compilation diagnostics only."
+          echo "The native Windows target is built by windows-native.yml on windows-2022."

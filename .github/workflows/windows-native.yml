@@ -1,0 +1,54 @@
+name: Windows-native host
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows_native/**'
+      - '.github/workflows/windows-native.yml'
+
+jobs:
+  build-test:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run repository Python regression tests
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -v
+          python tests.py
+      - name: Resolve vcpkg toolchain
+        shell: pwsh
+        run: |
+          $root = $env:VCPKG_ROOT
+          if (-not $root) { $root = $env:VCPKG_INSTALLATION_ROOT }
+          if (-not $root) { $root = 'C:\vcpkg' }
+          $toolchain = Join-Path $root 'scripts\buildsystems\vcpkg.cmake'
+          if (-not (Test-Path $toolchain)) { throw "vcpkg CMake toolchain is missing: $toolchain" }
+          "VCPKG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Configure native x64 MSVC build (zlib from vcpkg manifest)
+        shell: pwsh
+        run: >-
+          cmake -S windows_native -B build/windows-native -A x64
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows -DBUILD_TESTING=ON
+      - name: Build native host, ART launch harness, inspectors, framework adapters and package tools
+        run: cmake --build build/windows-native --config Release --parallel
+      - name: Run all runtime foundation and Win32 platform tests (including package/native library staging)
+        run: ctest --test-dir build/windows-native -C Release --output-on-failure
+      - name: Upload native Windows outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-runner-windows-native
+          path: |
+            build/windows-native/Release/apk-runner.exe
+            build/windows-native/Release/apk-run.exe
+            build/windows-native/Release/apk-inspect.exe
+            build/windows-native/Release/apk-package.exe
+            build/windows-native/Release/elf-inspect.exe
+            build/windows-native/Release/apk-native-audit.exe
+            build/windows-native/Release/apk-native-install.exe
