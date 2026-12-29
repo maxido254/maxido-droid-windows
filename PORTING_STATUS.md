@@ -66,3 +66,40 @@ The launcher is only a harness: without a real ART implementation DLL this seque
 - TikTok, Payback 3 and other APKs have not been executed or compatibility-tested.
 
 The next hard blocker is the actual Windows-native ART port and its generated runtime layouts/dependencies. Until ART executes Java directly inside this Windows process, full APK execution cannot be claimed.
+
+## Optional WinAnd x86-64 backend
+
+An optional, separately built WinAnd backend has been added on the
+`integrate/winand-optional-backend` branch. It is not part of the original
+`apk-run`/ART-bridge execution path and does not replace the original
+experimental ARM64 interpreter. Its build helpers fetch the upstream
+[Mubarrat/WinAnd](https://github.com/Mubarrat/WinAnd) source at pinned commit
+`c27c112ad0fc3043dcf2697494b1cc60c8c8cb12` into a separate build directory.
+Original WinAnd source is MIT-licensed; third-party notices remain with the
+upstream source.
+
+- Host: Windows 10/11 x64.
+- Guest: Android x86-64 only. This is not ARM64 support.
+- Source-only build: available through `scripts/build-winand.ps1`; it does
+  not stage Android system images and cannot launch APKs.
+- Runtime staging: explicitly opt-in through
+  `scripts/build-winand.ps1 -StageAndroidRuntime`.
+- APK launch helper: `scripts/run-winand.ps1`, available only after the
+  Android image and framework bundle have been staged successfully.
+- First candidate: `com.kenyahistory.library`, six DEX files, no packaged
+  native libraries. Its DEX bytecode is architecture-neutral, but its Android
+  framework/API usage and target SDK 36 compatibility still require a real
+  runtime test.
+
+**Known upstream blocker at the pinned revision:** WinAnd's own roadmap says
+full AOSP preparation is blocked when the native translation planner encounters
+`callq *%gs:0x1d8` in `libart.so`. The source-only Windows test suite is
+reported upstream as 58/60, with failures in broker control-section creation
+and an Android 17 WindowSession reply-layout assertion. Consequently, the
+default integration build avoids AOSP image downloads. This source integration
+does not claim that ART is already launchable or that the Kenya History APK
+runs. Resolve the upstream planner blocker and the relevant framework/service
+tests before treating the backend as an APK-capable build.
+
+See [docs/WINAND_BACKEND.md](docs/WINAND_BACKEND.md) for exact build commands,
+architecture, limitations, and licensing/provenance requirements.
