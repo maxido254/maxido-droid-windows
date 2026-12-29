@@ -52,7 +52,7 @@ jobs:
           # single selected directory via GITHUB_ENV so clang-cl and llvm-rc
           # both resolve to the same LLVM installation in following steps.
           "WINAND_LLVM_BIN=$selected" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "PATH=$selected;$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $selected | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           foreach ($name in @('git', 'cmake', 'ninja', 'clang-cl', 'llvm-rc')) {
             if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
               throw "Required source-build tool is unavailable: $name"
