@@ -23,42 +23,17 @@ jobs:
         with:
           arch: x64
 
-      - name: Resolve LLVM 20 and Ninja tools
+      - name: Verify native Windows x64 build tools
         shell: pwsh
         run: |
-          $candidates = @(
-            "$env:ProgramFiles\LLVM\bin",
-            "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Tools\Llvm\x64\bin"
-          )
-          $selected = $null
-          foreach ($candidate in $candidates) {
-            $clang = Join-Path $candidate 'clang-cl.exe'
-            $rc = Join-Path $candidate 'llvm-rc.exe'
-            if ((Test-Path $clang -PathType Leaf) -and (Test-Path $rc -PathType Leaf)) {
-              $version = (& $clang --version | Select-Object -First 1)
-              if ($version -match 'clang version 20\.') {
-                $selected = $candidate
-                "Selected LLVM toolchain: $candidate"
-                $version
-                break
-              }
-              "Skipping non-LLVM-20 toolchain at $candidate ($version)"
-            }
-          }
-          if (-not $selected) {
-            throw "LLVM 20 clang-cl.exe and llvm-rc.exe were not found. Refusing to silently fall back to the older Visual Studio LLVM."
-          }
-          # Add only the selected directory. GitHub prepends this entry to PATH
-          # for subsequent steps, ahead of the Visual Studio bundled LLVM.
-          $selected | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           foreach ($name in @('git', 'cmake', 'ninja')) {
             if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
               throw "Required source-build tool is unavailable: $name"
             }
           }
-          & (Join-Path $selected 'clang-cl.exe') --version
-          & (Join-Path $selected 'llvm-rc.exe') /?
-      
+          cmake --version
+          ninja --version
+
       - name: Build pinned WinAnd x64 Debug source without downloading Android images
         shell: pwsh
         run: |
