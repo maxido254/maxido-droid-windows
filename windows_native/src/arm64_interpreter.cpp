@@ -1,0 +1,164 @@
+#include "atl/arm64_interpreter.h"
+
+#include <limits>
+
+namespace atl::arm64 {
+namespace {
+std::int64_t sign_extend(std::uint64_t value, unsigned bits) {
+  const std::uint64_t sign = std::uint64_t{1} << (bits - 1);
+  return static_cast<std::int64_t>((value ^ sign) - sign);
+}
+bool matches(std::uint32_t insn, std::uint32_t mask, std::uint32_t value) {
+  return (insn & mask) == value;
+}
+}
+
+Interpreter::Interpreter(std::uint64_t memory_base, std::span<std::uint8_t> memory)
+    : memory_base_(memory_base), memory_(memory) {
+  if (memory.empty() || memory_base > std::numeric_limits<std::uint64_t>::max() - memory.size()) {
+    throw CpuError("ARM64 interpreter requires a non-empty, non-overflowing guest memory range");
+  }
+  state_.pc = memory_base;
+}
+
+std::size_t Interpreter::offset_of(std::uint64_t address, std::size_t bytes) const {
+  if (address < memory_base_) throw CpuError("guest memory access precedes mapped region");
+  const auto offset = address - memory_base_;
+  if (offset > memory_.size() || bytes > memory_.size() - static_cast<std::size_t>(offset)) {
+    throw CpuError("guest memory access exceeds mapped region");
+  }
+  return static_cast<std::size_t>(offset);
+}
+std::uint32_t Interpreter::fetch32(std::uint64_t address) const {
+  if ((address & 3U) != 0) throw CpuError("unaligned AArch64 instruction fetch");
+  const auto p = offset_of(address, 4);
+  return static_cast<std::uint32_t>(memory_[p]) |
+      (static_cast<std::uint32_t>(memory_[p + 1]) << 8) |
+      (static_cast<std::uint32_t>(memory_[p + 2]) << 16) |
+      (static_cast<std::uint32_t>(memory_[p + 3]) << 24);
+}
+std::uint64_t Interpreter::read_memory(std::uint64_t address, unsigned bytes) const {
+  if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8) throw CpuError("unsupported guest load width");
+  const auto p = offset_of(address, bytes);
+  std::uint64_t value = 0;
+  for (unsigned i = 0; i < bytes; ++i) value |= static_cast<std::uint64_t>(memory_[p + i]) << (i * 8);
+  return value;
+}
+void Interpreter::write_memory(std::uint64_t address, std::uint64_t value, unsigned bytes) {
+  if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8) throw CpuError("unsupported guest store width");
+  const auto p = offset_of(address, bytes);
+  for (unsigned i = 0; i < bytes; ++i) memory_[p + i] = static_cast<std::uint8_t>(value >> (i * 8));
+}
+std::uint64_t Interpreter::reg(unsigned index, bool sp_allowed) const {
+  if (index > 31) throw CpuError("invalid AArch64 register index");
+  if (index == 31) return sp_allowed ? state_.sp : 0; // XZR/WZR or SP depending on instruction class.
+  return state_.x[index];
+}
+void Interpreter::set_reg(unsigned index, std::uint64_t value, bool sp_allowed) {
+  if (index > 31) throw CpuError("invalid AArch64 register index");
+  if (index == 31) { if (sp_allowed) state_.sp = value; return; }
+  state_.x[index] = value;
+}
+
+void Interpreter::step() {
+  if (state_.halted) return;
+  const auto pc = state_.pc;
+  const auto insn = fetch32(pc);
+  state_.pc += 4;
+  const unsigned rd = insn & 31U;
+  const unsigned rn = (insn >> 5) & 31U;
+
+  if (insn == 0xD503201FU) { // NOP
+  } else if (matches(insn, 0x7F800000U, 0x52800000U) || matches(insn, 0x7F800000U, 0xD2800000U)) { // MOVZ W/X
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned shift = ((insn >> 21) & 3U) * 16U;
+    const std::uint64_t imm = static_cast<std::uint64_t>((insn >> 5) & 0xffffU) << shift;
+    set_reg(rd, is64 ? imm : static_cast<std::uint32_t>(imm));
+  } else if (matches(insn, 0x7F800000U, 0x72800000U) || matches(insn, 0x7F800000U, 0xF2800000U)) { // MOVK W/X
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned shift = ((insn >> 21) & 3U) * 16U;
+    if (!is64 && shift >= 32) throw CpuError("MOVK shift exceeds W register width");
+    const std::uint64_t mask = std::uint64_t{0xffff} << shift;
+    std::uint64_t value = (reg(rd) & ~mask) | (static_cast<std::uint64_t>((insn >> 5) & 0xffffU) << shift);
+    if (!is64) value = static_cast<std::uint32_t>(value);
+    set_reg(rd, value);
+  } else if (matches(insn, 0x7F000000U, 0x11000000U)) { // ADD/SUB immediate W/X
+    const bool is64 = (insn >> 31) != 0;
+    const bool sub = (insn & (1U << 30)) != 0;
+    const bool set_flags = (insn & (1U << 29)) != 0;
+    const unsigned shift = (insn & (1U << 22)) ? 12U : 0U;
+    const std::uint64_t immediate = static_cast<std::uint64_t>((insn >> 10) & 0xfffU) << shift;
+    const auto left = reg(rn, !set_flags);
+    const std::uint64_t result = sub ? left - immediate : left + immediate;
+    const std::uint64_t masked = is64 ? result : static_cast<std::uint32_t>(result);
+    set_reg(rd, masked, !set_flags);
+    if (set_flags) {
+      const auto a = is64 ? left : static_cast<std::uint32_t>(left);
+      const auto b = is64 ? immediate : static_cast<std::uint32_t>(immediate);
+      state_.z = masked == 0;
+      state_.n = is64 ? ((masked >> 63) != 0) : ((masked >> 31) != 0);
+      if (sub) {
+        state_.c = a >= b;
+        state_.v = (((a ^ b) & (a ^ masked)) >> (is64 ? 63 : 31)) != 0;
+      } else {
+        state_.c = masked < a;
+        state_.v = (((~(a ^ b)) & (a ^ masked)) >> (is64 ? 63 : 31)) != 0;
+      }
+    }
+  } else if (matches(insn, 0x7C000000U, 0x14000000U)) { // B / BL
+    const auto displacement = sign_extend(insn & 0x03ffffffU, 26) << 2;
+    if ((insn & 0x80000000U) != 0) state_.x[30] = pc + 4;
+    state_.pc = static_cast<std::uint64_t>(static_cast<std::int64_t>(pc) + displacement);
+  } else if (matches(insn, 0xFFFFFC1FU, 0xD65F0000U)) { // RET Xn
+    state_.pc = reg(rn);
+  } else if (matches(insn, 0xFFFFFC1FU, 0xD61F0000U)) { // BR Xn
+    state_.pc = reg(rn);
+  } else if (matches(insn, 0x7E000000U, 0x34000000U)) { // CBZ/CBNZ W/X
+    const bool is64 = (insn >> 31) != 0;
+    const bool nonzero = (insn & (1U << 24)) != 0;
+    const auto value = is64 ? reg(rd) : static_cast<std::uint32_t>(reg(rd));
+    if ((value == 0) != nonzero) {
+      const std::uint64_t imm19 = (insn >> 5) & 0x7ffffU;
+      const auto displacement = sign_extend(imm19, 19) << 2;
+      state_.pc = static_cast<std::uint64_t>(static_cast<std::int64_t>(pc) + displacement);
+    }
+  } else if (matches(insn, 0x9F000000U, 0x10000000U)) { // ADR
+    const std::uint64_t immlo = (insn >> 29) & 3U;
+    const std::uint64_t immhi = (insn >> 5) & 0x7ffffU;
+    const auto imm = sign_extend((immhi << 2) | immlo, 21);
+    set_reg(rd, static_cast<std::uint64_t>(static_cast<std::int64_t>(pc) + imm));
+  } else if (matches(insn, 0x9F000000U, 0x90000000U)) { // ADRP
+    const std::uint64_t immlo = (insn >> 29) & 3U;
+    const std::uint64_t immhi = (insn >> 5) & 0x7ffffU;
+    const auto imm = sign_extend((immhi << 2) | immlo, 21) << 12;
+    const auto page = pc & ~std::uint64_t{0xfff};
+    set_reg(rd, static_cast<std::uint64_t>(static_cast<std::int64_t>(page) + imm));
+  } else if (matches(insn, 0x3B000000U, 0x39000000U)) { // unsigned immediate LDR/STR B/H/W/X
+    const unsigned size_log2 = (insn >> 30) & 3U;
+    const unsigned bytes = 1U << size_log2;
+    const bool load = (insn & (1U << 22)) != 0;
+    const std::uint64_t imm12 = (insn >> 10) & 0xfffU;
+    const auto address = reg(rn, true) + (imm12 << size_log2);
+    if (load) set_reg(rd, read_memory(address, bytes));
+    else write_memory(address, reg(rd), bytes);
+  } else if ((insn & 0xFFE0001FU) == 0xD4000001U || (insn & 0xFFE0001FU) == 0xD4200000U) { // SVC/BRK host boundary
+    state_.halted = true;
+  } else {
+    throw CpuError("unsupported AArch64 instruction 0x" + [] (std::uint32_t value) {
+      constexpr char hex[] = "0123456789abcdef"; std::string out(8, '0');
+      for (int i = 7; i >= 0; --i) { out[static_cast<std::size_t>(i)] = hex[value & 0xfU]; value >>= 4; }
+      return out;
+    }(insn) + " at guest PC 0x" + std::to_string(pc));
+  }
+  ++state_.instructions_executed;
+}
+
+RunResult Interpreter::run(std::uint64_t instruction_budget) {
+  if (instruction_budget == 0) throw CpuError("instruction budget must be nonzero");
+  const auto start = state_.instructions_executed;
+  while (!state_.halted && state_.instructions_executed - start < instruction_budget) step();
+  const auto executed = state_.instructions_executed - start;
+  return RunResult{executed, state_.halted, state_.halted ? "guest trap/exit instruction" : "instruction budget exhausted"};
+}
+
+}  // namespace atl::arm64
