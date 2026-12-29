@@ -48,6 +48,30 @@ jobs:
         run: |
           .\scripts\build-winand.ps1 -BuildRoot "$env:RUNNER_TEMP\winand-backend"
 
+      - name: Run all currently passing upstream CTest checks
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
+          # The pinned upstream status documents these two known failures:
+          # broker control-section creation and Android 17 WindowSession reply layout.
+          ctest --test-dir $build --output-on-failure -E '^(winand\.service_lifecycle|winandsys\.binder_services)        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
+          $required = @(
+            (Join-Path $root 'winand\bin\winand.exe'),
+            (Join-Path $root 'winandsys\bin\winandsys.exe')
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file -PathType Leaf)) {
+              throw "Expected backend executable was not built: $file"
+            }
+          }
+          & (Join-Path $root 'winand\bin\winand.exe') --help
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "WinAnd CTest checks failed with exit code $LASTEXITCODE."
+          }
+
       - name: Verify expected WinAnd executables
         shell: pwsh
         run: |
