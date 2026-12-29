@@ -26,9 +26,10 @@ jobs:
       - name: Resolve LLVM and Ninja tools
         shell: pwsh
         run: |
+          # Prefer the runner's newer system LLVM over the older VS-bundled clang-cl.
           $candidates = @(
-            "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Tools\Llvm\x64\bin",
-            "$env:ProgramFiles\LLVM\bin"
+            "$env:ProgramFiles\LLVM\bin",
+            "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Tools\Llvm\x64\bin"
           )
           foreach ($candidate in $candidates) {
             if (Test-Path (Join-Path $candidate 'clang-cl.exe') -PathType Leaf) {
@@ -41,6 +42,7 @@ jobs:
             }
           }
           cmake --version
+          (Get-Command clang-cl).Source
           clang-cl --version
 
       - name: Build pinned WinAnd x64 Debug source without downloading Android images
