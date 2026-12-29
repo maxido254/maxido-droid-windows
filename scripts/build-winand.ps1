@@ -135,16 +135,16 @@ finally {
     $env:RC = $oldRc
 }
 
-$winandExe = Join-Path $buildDir "winand\bin\winand.exe"
+$winandBin = Join-Path $buildDir "winand\bin"
+$winandExe = Join-Path $winandBin "winand.exe"
+$stubExe = Join-Path $winandBin "winand_stub.exe"
 $runtimeDir = Join-Path $buildDir "winandsys\bin"
 $winandsysExe = Join-Path $runtimeDir "winandsys.exe"
-if (-not (Test-Path $winandExe -PathType Leaf)) {
-    throw "The WinAnd CLI was not produced: $winandExe"
+foreach ($requiredFile in @($winandExe, $stubExe, $winandsysExe)) {
+    if (-not (Test-Path $requiredFile -PathType Leaf)) {
+        throw "A required WinAnd backend executable was not produced: $requiredFile"
+    }
 }
-if (-not (Test-Path $winandsysExe -PathType Leaf)) {
-    throw "The WinAndSys broker was not produced: $winandsysExe"
-}
-
 if ($StageAndroidRuntime) {
     $frameworkBundle = Join-Path $runtimeDir "android\framework-bundle.bin"
     if (-not (Test-Path $frameworkBundle -PathType Leaf)) {
