@@ -22,7 +22,7 @@ cmake --build build/windows-native --config Release --parallel
 ctest --test-dir build/windows-native -C Release --output-on-failure
 ```
 
-The vcpkg manifest installs zlib. Winsock, D3D11, DXGI, XAudio2, WASAPI and COM use Windows SDK/system libraries. For the ANGLE adapter, deploy compatible `libEGL.dll` and `libGLESv2.dll` beside the host. Vulkan symbol dispatch requires the system Vulkan loader (`vulkan-1.dll`) and an installed Vulkan runtime/driver. Those optional graphics binaries are not bundled in this source archive.
+The vcpkg manifest installs zlib. **Keep `libz.dll` in the same directory as the downloaded `.exe` files**; the Windows release artifact includes it and the CI job fails if it is missing. Do not copy the executables alone. Winsock, D3D11, DXGI, XAudio2, WASAPI and COM use Windows SDK/system libraries. For the ANGLE adapter, deploy compatible `libEGL.dll` and `libGLESv2.dll` beside the host. Vulkan symbol dispatch requires the system Vulkan loader (`vulkan-1.dll`) and an installed Vulkan runtime/driver. Those optional graphics binaries are not bundled in this source archive.
 
 ## Tools
 
