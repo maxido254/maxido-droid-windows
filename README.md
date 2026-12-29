@@ -2,7 +2,7 @@
 
 **Host target:** Windows 10/11 x64, native Win32 process, Visual Studio 2022/MSVC, Windows SDK and CMake. WSL, Wine and a Linux host are not part of the target design.
 
-This repository now contains a Windows host, APK package tooling, a versioned ART bridge contract, and experimental runtime foundations. It does **not** contain an ART implementation DLL and cannot yet execute arbitrary Android APKs.
+This repository contains a Windows host, APK package tooling, a versioned ART bridge contract, and experimental runtime foundations. The original host path does **not** contain an ART implementation DLL and cannot execute Android APKs by itself. A separate, optional x86-64 WinAnd backend is documented below; that backend has its own incomplete Android runtime and launch path.
 
 ## Build on Windows
 
@@ -31,17 +31,17 @@ For a separate Android x86-64 runtime with real ART/framework integration, this 
 From an x64 Windows Developer PowerShell, install Git, CMake 3.24+, Ninja, LLVM `clang-cl`/`llvm-rc`, Visual Studio C++ tools, and the Windows SDK. Then run:
 
 ```powershell
-# Full Android x86-64 runtime build (downloads/stages Android system artifacts).
+# Build WinAnd/WinAndSys for Windows x64 without downloading the Android image.
 .\scripts\build-winand.ps1
 
-# Source-only build check; cannot launch Android apps.
-.\scripts\build-winand.ps1 -SourceOnly
+# Optionally attempt Android system-image staging (currently blocked upstream).
+.\scripts\build-winand.ps1 -StageAndroidRuntime
 
-# After the full build, run an APK:
+# Run an APK only after system staging has completed successfully:
 .\scripts\run-winand.ps1 -ApkPath "C:\path\to\app.apk"
 ```
 
-WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 guest code. The first candidate APK, `com.kenyahistory.library`, contains six DEX files and no APK-native libraries, making it a useful x86-64 test target. APK execution is not guaranteed: WinAnd's documented Android window/input, Binder, graphics and ART compiled-code/JIT limitations still apply. See [the backend guide](docs/WINAND_BACKEND.md) for the pinned upstream revision, prerequisites, licensing, build modes and test procedure.
+WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 guest code. The first candidate APK, `com.kenyahistory.library`, contains six DEX files and no APK-native libraries, making it a useful x86-64 test target. Important: the pinned upstream revision currently documents an unresolved AOSP preparation failure at `callq *%gs:0x1d8` in `libart.so`; the source-only build does not produce a runnable Android system. Its source-only Windows test suite is reported as 58/60. Even after that blocker is resolved, WinAnd's documented Android window/input, Binder, graphics and ART compiled-code/JIT limitations still apply. See [the backend guide](docs/WINAND_BACKEND.md) for details.
 
 ## Tools
 
