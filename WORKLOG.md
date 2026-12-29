@@ -1,0 +1,99 @@
+# Debug work log
+
+## Supplied Step 9 errors
+
+The uploaded error report contains 192 diagnostic entries. Its largest groups:
+
+- `pid_t should fit in 32 bits`: 66 occurrences.
+- `java.lang.Class.clinitThreadId size check`: 59 occurrences.
+- `File and symbols only for use within libart`: 14 occurrences.
+- `pthread_key_t` unavailable: 8 occurrences.
+- Missing `sys/resource.h`: 4 occurrences.
+- Missing `zlib.h`: 3 occurrences.
+- Missing `sys/ucontext.h`: 3 occurrences.
+
+See `reports/step9-error-groups.md` for every group.
+
+## Newly fixed project/CI defects
+
+- The workflow expected `atl/build/compile_commands.json` to contain ART source
+  commands even though upstream's CMake target launches the separate ART Make
+  build as a custom command. It now wraps that real build with Bear and checks
+  for captured ART core translation units.
+- The probe now has a persistent object-output directory, more accurate
+  platform-define filtering, explicit missing-include errors and report-folder
+  creation.
+- `tests.py` had import-time side effects that caused unittest discovery to
+  fail; its executable suite is now guarded by `if __name__ == '__main__'`.
+- CI runs `compileall`, unittest discovery and the interpreter smoke tests.
+- `Main.java` now reports the actual `java.vm.name`; it labels the VM ART only
+  when it identifies as Dalvik. This prevents desktop OpenJDK execution from
+  being misreported as an ART milestone.
+- The Linux ART workflow now fails early if it cannot locate an executable
+  `dalvikvm` or boot-classpath JARs, and it requires the ART/Dalvik identity in
+  the smoke-test output.
+- Added a runtime-identity unit test; all 8 discovered unit tests pass locally.
+
+## Limits
+
+The original Windows ART portability errors cannot be reproduced in this
+container because no MinGW cross compiler/Windows runner is installed. The
+uploaded project also does not include ART's source tree. No result in this
+work log should be read as proof that ART runs on Windows or that TikTok or
+Payback 3 works. The current ART workflow is Linux-hosted and was not executed
+in this session.
+
+
+## 2026-12-29 — native APK inspection stage
+
+- Added a C++20 ZIP/APK reader using zlib raw-DEFLATE support.
+- Added Android binary XML manifest parsing with UTF-8 and UTF-16 string pools.
+- Added package, launcher activity, SDK, permission, DEX magic and native ABI reporting.
+- Added an APK inspection UI action and a separate `apk-inspect` CLI.
+- Added vcpkg manifest dependency and expanded Windows MSVC CI.
+- Tested GCC 14, Clang 17, ASan/UBSan, CTest, Python unittests and DEX samples.
+- ART is still not integrated; this stage does not execute APKs.
+
+- Hardened binary manifest attribute namespace handling and chunk bounds.
+- Added DEX header/version/endian/file-size/map bounds and Adler-32 validation, including DEX 041 120-byte headers and multi-logical-header container traversal.
+- Moved Win32 APK inspection to the native CRT thread wrapper and marshalled completion back through a private Win32 message.
+
+
+## 2026-12-29 — ZIP/XML parser hardening and final portable verification
+
+- Added ZIP local/central version, flags, methods, CRC and size consistency checks.
+- Added support for optional ZIP data descriptors and validated descriptor CRC/sizes.
+- Enforced central-directory boundaries and rejected unsupported ZIP64/newer extensions.
+- Corrected valid zero-length raw-DEFLATE handling.
+- Added strict UTF-8 length/continuation/code-point checks and UTF-16 surrogate validation.
+- Ensured legacy DEX map lists stay within their declared data section.
+- GCC 14 and Clang 17 strict-warning builds (`-Werror`) passed; CTest 1/1 passed on both.
+- AddressSanitizer/UndefinedBehaviorSanitizer CTest passed (1/1).
+- Python unit tests passed (14/14); DEX interpreter regression samples passed (5/5).
+- No Windows MSVC build or ART-on-Windows execution was available in this session.
+
+
+## 2026-12-29 — Package staging increment
+
+- Added manifest versionCode/versionName reporting.
+- Added safe package-name validation before using package IDs as filesystem components.
+- Added validated APK staging (`base.apk`, metadata, per-package data directory), copied-file revalidation and atomic replacement/rollback.
+- Added staged package removal with symlink/path traversal rejection.
+- Added `apk-package` CLI and the Win32 “Stage APK (not launch)” background action.
+- Verification: GCC 14 C++20 build passed; CTest 1/1 passed; Python unittest 14/14 passed. Native MSVC/Win32 execution has not been run here.
+
+- Re-ran Clang 17 strict-warning build and CTest after adding staging: passed. Updated code compiled with GCC 14 `-Werror` and CTest passed. The updated staging code sanitizer build timed out; no sanitizer pass is claimed for this increment.
+
+
+## 2026-12-29 — Android host service bridge expansion
+
+- Added a read-only APK asset service for validated `assets/` ZIP entries and wired it into the ART host C ABI; path traversal, missing entries and undersized output buffers are tested.
+- Added wall-clock and ordered app lifecycle callbacks (CREATE/RESUME/PAUSE/STOP), serialized across host callback threads.
+- Added synchronous TCP connect/send/receive/close callbacks over the Windows Winsock service; connect/send/receive require the package's declared and granted INTERNET permission, and close remains available after revocation.
+- Added a bounded C ABI payload policy (16 MiB network buffers, 64 MiB private file writes).
+- Added Android install-time auto-grant handling for a small allow-list of normal permissions; dangerous permissions remain denied until explicitly granted.
+- Added loopback integration coverage through the actual host C callbacks, including permission denial/revocation and socket cleanup.
+- GCC 14 and Clang 17 strict-warning C++20 builds passed; CTest 8/8 passed under each compiler.
+- GCC AddressSanitizer/UndefinedBehaviorSanitizer build and CTest 8/8 passed.
+- Python unittest discovery 16/16 passed; DEX regression samples 5/5 passed.
+- No native MSVC Windows build, ART execution, JNI run, native ELF loading, ARM translation or real APK launch was performed. The new services are host bridge foundations, not proof of Android app compatibility.

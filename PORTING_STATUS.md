@@ -1,0 +1,68 @@
+# APK Runner — Windows-native porting status
+
+**Target:** Windows 10/11 x64, native Win32/MSVC process. No WSL, Wine or Linux host runtime is part of the final target.
+
+## Requested runtime components
+
+| Component | Current implementation | What is still missing |
+|---|---|---|
+| 1. Actual ART runtime on Windows | `ArtRuntimeHost` loads a separately supplied DLL exporting `AtlGetArtBridgeV1`; mock-module lifecycle tests pass. | No actual ART source/port or `atl_art_runtime.dll`; no verified ART `Hello` on Windows. |
+| 2. JNI implementation | `JniInvocation` resolves/calls `JNI_CreateJavaVM` and `JNI_GetCreatedJavaVMs`; mock tests verify the ABI. | No ART-provided `JNIEnv`/`JavaVM` function tables, native-method registration, JNI refs/exception/thread semantics or Android native library binding. |
+| 3. Android ELF linker/relocations | Bounded ELF64 ET_DYN image mapper; limited AArch64/x86_64 RELA relocations; DT_NEEDED and SONAME metadata. | Full symbol/hash/version resolution, dependency graph, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind, full relocation matrix and code execution are missing. |
+| 4. ARM64 instruction translation | Experimental interpreter supports a small set of integer, address, load/store, branch and host-trap instructions with bounded guest memory and instruction budget. | Not a production translator: most ISA instructions, SIMD/FP, atomics, exception model, signals, concurrency, JIT/cache management and performance are missing. |
+| 5. Binder and Android system services | Bounded local Parcel + service registry; package, permission, clock, connectivity, input and audio host-local service endpoints. | Not Android Binder driver/protocol or `servicemanager`; no system_server, true PackageManager/ActivityManager, ContentProvider, JobScheduler, notifications, services, broadcasts or full Android framework. |
+| 6. GLES/EGL/Vulkan graphics | Win32 D3D11 surface; optional ANGLE EGL/GLES2 dynamic dispatch; optional Windows Vulkan loader symbol resolver; optional graphics table in ART host ABI. | No Android SurfaceFlinger/gralloc/ANativeWindow, Android EGL extensions, Vulkan Android WSI/ICD translation, buffer/fence synchronization, full GLES/Vulkan extension conformance or ART/app integration. |
+| 7. Android audio and input | XAudio2 PCM16 output queue pump, WASAPI shared-mode microphone capture, RECORD_AUDIO opt-in gate, and Win32 keyboard/mouse/pointer mapping with bridge queues. | Not AudioFlinger/AudioTrack/AudioRecord policy, focus/routing/effects, Android InputDispatcher, IME, multi-window input or end-to-end runtime/UI integration. Windows media sources are not compiled in this Linux session. |
+| 8. Actual APK execution | `apk-run` stages the APK, resolves its launcher, builds host service facades, loads ART bridge/JNI exports, submits a launch request, checks for a JavaVM, and keeps process alive until Enter. | Requires the missing real ART DLL and full Android framework/linker/runtime; no APK has been launched successfully from this repository. |
+
+## Milestones 10–19
+
+| Step | Requirement | Status |
+|---|---|---|
+| 10 | ART PID size and generated Java class layout | Partial; Win32 process ID boundary is defined, but ART-generated `Class` layout remains unported/unverified. |
+| 11 | Threads, aligned memory, TLS and synchronization | Partial; native host primitives exist, but are not integrated into ART. |
+| 12 | Windows headers and dependencies | Partial; zlib/APK parsing and Windows build dependencies exist; ART dependency closure including its LZ4/libunwind/Bionic use is not integrated. |
+| 13 | Compile all ART/support sources | Not done; ART source is not present and no MSVC build was observed. |
+| 14 | Link runtime and implement Windows thread switching/crash handling | Not done; only a host bridge loader exists. |
+| 15 | ART prints Hello on Windows | Not done. |
+| 16 | Android application screen | Partial; native Win32 manager window and D3D11/ANGLE host surface exist, not Android Activity/SurfaceFlinger. |
+| 17 | Android native libraries and ARM translation | Partial; ABI selection/extraction, ELF mapping/limited relocations and a small ARM64 interpreter exist; no complete execution. |
+| 18 | Graphics, audio, keyboard and touch | Partial; host adapters and queues exist; Android service semantics are incomplete. |
+| 19 | Android services and APK tests | Partial; host-side package/service facades exist; actual ART/APK launch is not verified. |
+
+## `apk-run` launch sequence
+
+1. Inspect and safely stage the APK.
+2. Create package-private storage and register manifest permissions.
+3. Register package/permission/clock/connectivity/input/audio host-local services.
+4. Create ART host callbacks for storage, assets, permissions, TCP, Binder-style transactions, audio and input.
+5. Load the supplied ART bridge DLL and resolve JNI Invocation API exports.
+6. Resolve the MAIN/LAUNCHER activity and call `start_app`.
+7. Verify `JNI_GetCreatedJavaVMs` reports a JavaVM.
+8. Keep the host alive until Enter, then stop the app and unload the bridge.
+
+The launcher is only a harness: without a real ART implementation DLL this sequence stops at DLL loading. The mock runtime proves ABI plumbing only, not Android execution. Microphone capture requires `--allow-microphone`, explicit `YES` consent and a declared `RECORD_AUDIO` permission. It is not silently enabled.
+
+## Verification observed in this session
+
+- GCC 14 C++20 Release build of all portable targets: **passed**.
+- GCC CTest: **15/15 passed** (APK inspector, ELF inspector/loader, Android services, input adapter, ART bridge contract/host callbacks, native library service, network, ARM64 interpreter, audio queues, Binder parcel broker, framework facade, runtime/JNI integration, C header).
+- Python `unittest discover`: **16 passed**.
+- Experimental DEX interpreter regression program: **5 samples passed**.
+- Clang 17 strict core runtime library and `apk-run` targets: **passed**; framework service and runtime integration targets built and their focused tests passed (2/2).
+- Full aggregate Clang strict build exceeded the session timeout while compiling remaining large legacy test targets; not counted as full Clang suite success.
+- GCC strict aggregate build also exceeded the session timeout before completion; not counted as a strict full-suite pass.
+- Windows MSVC/Windows SDK build, Win32 window, ANGLE, Vulkan loader, XAudio2 and WASAPI runtime tests: **not run/observed in this session**.
+
+## Critical limitations
+
+- No ART implementation DLL or complete ART source tree is included.
+- JNI is an Invocation API resolver; ART must provide the actual JNI VM/function tables.
+- ELF loader and ARM64 CPU are partial guest foundations, not a complete dynamic linker/emulator and not capable of running arbitrary APK native code.
+- Binder is a custom host-local Parcel protocol; Android's Binder driver and real framework services are absent.
+- ANGLE/Vulkan adapters expose native host symbols but do not translate the full Android graphics stack.
+- XAudio2/WASAPI and Win32 event adapters are host primitives; Android AudioFlinger and InputDispatcher are absent.
+- The host bridge contract is not an Android framework implementation.
+- TikTok, Payback 3 and other APKs have not been executed or compatibility-tested.
+
+The next hard blocker is the actual Windows-native ART port and its generated runtime layouts/dependencies. Until ART executes Java directly inside this Windows process, full APK execution cannot be claimed.

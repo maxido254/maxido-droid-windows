@@ -1,1 +1,85 @@
-# maxido-droid-windows
+# APK Runner — Windows-native Android runtime foundations
+
+**Host target:** Windows 10/11 x64, native Win32 process, Visual Studio 2022/MSVC, Windows SDK and CMake. WSL, Wine and a Linux host are not part of the target design.
+
+This repository now contains a Windows host, APK package tooling, a versioned ART bridge contract, and experimental runtime foundations. It does **not** contain an ART implementation DLL and cannot yet execute arbitrary Android APKs.
+
+## Build on Windows
+
+Install Visual Studio 2022 (Desktop development with C++), CMake and vcpkg. Set `VCPKG_ROOT` if vcpkg is not installed at `C:\vcpkg`.
+
+```powershell
+.\windows_native\build.ps1 -Configuration Release
+```
+
+Or configure manually:
+
+```powershell
+cmake -S windows_native -B build/windows-native -A x64 `
+  -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DBUILD_TESTING=ON
+cmake --build build/windows-native --config Release --parallel
+ctest --test-dir build/windows-native -C Release --output-on-failure
+```
+
+The vcpkg manifest installs zlib. Winsock, D3D11, DXGI, XAudio2, WASAPI and COM use Windows SDK/system libraries. For the ANGLE adapter, deploy compatible `libEGL.dll` and `libGLESv2.dll` beside the host. Vulkan symbol dispatch requires the system Vulkan loader (`vulkan-1.dll`) and an installed Vulkan runtime/driver. Those optional graphics binaries are not bundled in this source archive.
+
+## Tools
+
+- `apk-runner.exe`: Win32 APK inspection and host-side staging UI. It is not yet a full Android app launcher.
+- `apk-run.exe <app.apk> <atl_art_runtime.dll> <runtime-root> <app-data-root> [--allow-microphone]`: host launch harness. The supplied DLL must export `AtlGetArtBridgeV1`, `JNI_CreateJavaVM` and `JNI_GetCreatedJavaVMs`. After the bridge accepts the launch request, the harness verifies that a JavaVM is discoverable and stays alive until Enter is pressed. This repository does not supply that ART DLL, so an actual launch is not presently possible from this source tree alone. Microphone access is opt-in: `--allow-microphone` is followed by an explicit `YES` confirmation and still requires the APK to declare `RECORD_AUDIO`.
+- `apk-inspect.exe <app.apk>`: inspect package metadata, manifest, DEX and native ABI inventory.
+- `apk-package.exe install <app.apk> <root>` / `uninstall <package> <root>` / `list <root>` / `resolve <root> [package]`: safely stage, remove, list and resolve launcher metadata through the host catalogue.
+- `elf-inspect.exe <library.so>`: inspect ELF class, machine/Android ABI, PT_LOAD segments, SONAME and DT_NEEDED metadata.
+- `apk-native-audit.exe <app.apk>`: compare APK native-library ABI folders with ELF machine types.
+- `apk-native-install.exe <app.apk> <sandbox-root> <preferred-abi> [fallback-abi ...]`: extract and validate one APK native ABI into package-private storage. It does not execute those files.
+
+## Runtime components in this increment
+
+### ART and JNI boundary
+
+- `ArtRuntimeHost` securely loads a separately built native bridge module, validates its versioned C ABI, initializes it and forwards app start/stop requests.
+- `JniInvocation` resolves the standard `JNI_CreateJavaVM` and `JNI_GetCreatedJavaVMs` exports from the same module. The launch harness checks that the ART bridge exposes a JavaVM after start.
+- The test runtime is a mock DLL/shared object. Its tests prove dynamic module loading, bridge calls and JNI symbol plumbing only; they do not prove ART is running.
+
+### ELF and ARM64 guest foundations
+
+- The ELF64 guest-image mapper bounds PT_LOAD mappings, parses dynamic metadata and applies a limited RELA subset for AArch64 and x86_64. Unsupported relocations, DT_REL and text relocations are rejected.
+- The AArch64 interpreter executes a deliberately small integer/control-flow instruction subset with bounded guest-memory accesses and an instruction budget.
+- These pieces are not a full Android linker or a production ARM64 translator. Missing pieces include complete dynamic symbol/hash handling, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind registration, full relocations, the full AArch64 ISA, SIMD/FP, atomics, exceptions and execution of native code from APKs.
+
+### Binder-style services
+
+- Bounded `Parcel` request/reply format and a thread-safe local `ServiceManager`.
+- `HostFrameworkServices` registers package metadata, permission, clock, connectivity, input and audio queue services through the host-local contract.
+- This is intentionally **not** Android `/dev/binder`, Binder driver semantics, Android `Parcel` wire compatibility, `servicemanager`, `system_server`, PackageManagerService or ActivityManagerService. Stock APK framework calls cannot use this facade until ART/framework-side proxies are implemented.
+
+### Graphics, audio and input
+
+- D3D11 host window/swap-chain surface with WARP fallback.
+- Optional ANGLE EGL/GLES2 DLL loading and symbol resolution, plus an optional Vulkan loader symbol resolver. The graphics callbacks can be provided to the ART host ABI with an HWND-like native window handle.
+- These adapters do not implement Android SurfaceFlinger, gralloc/HardwareBuffer, ANativeWindow, Android EGL extensions, Vulkan Android WSI, GPU fence/sync semantics or full extension compatibility.
+- XAudio2 PCM16 output pump and WASAPI shared-mode microphone capture pump feed bounded host audio queues exposed to the ART bridge. Microphone capture is disabled unless explicitly allowed and the package has the declared `RECORD_AUDIO` permission.
+- Win32 keyboard, mouse and pointer/touch mapping feeds a bounded event queue. The host callback can poll it, but a real Android InputDispatcher and Android window/input semantics remain to be implemented.
+
+### Existing app services
+
+- APK ZIP/manifest/DEX inspection, APK asset reads, package-private files, manifest permission gates, monotonic/wall clock, ordered lifecycle callbacks and permission-gated TCP callbacks.
+- Safe APK staging/catalogue, ABI selection and `.so` extraction. These are host-side package tools, not a full Android PackageManager or PackageInstaller.
+
+## Current verification
+
+- GCC 14 C++20 Release configure/build: **passed**.
+- GCC CTest: **15/15 passed**.
+- Python `unittest discover`: **16 passed**.
+- Existing experimental DEX interpreter regression samples: **5 passed**.
+- Clang 17 `-Wall -Wextra -Wpedantic -Werror`: core runtime library, `apk-run`, framework-service tests and runtime integration tests built; the two focused framework/runtime integration tests passed. A full aggregate Clang build exceeded the session build timeout before all legacy test executables completed.
+- Native MSVC/Windows SDK build and Windows device tests: **not run/observed in this session**. The Windows-only Win32, ANGLE, XAudio2 and WASAPI translation units still require the Windows CI build to validate them.
+
+## What is still required for real APK execution
+
+The central missing component is a **real Windows-native ART port**. There is no ART source implementation or `atl_art_runtime.dll` in this repository. The ART-generated `java.lang.Class` layout, Bionic/libc adaptation, thread/runtime integration, Android class libraries/boot image, full JNI implementation and runtime GC/JIT/interpreter behavior must be ported and tested. The host bridge and mock runtime are not substitutes.
+
+The guest ELF loader and AArch64 interpreter are partial experiments and do not execute an Android `.so`. Android Binder kernel semantics, complete Android system services, Android resource framework, graphics/audio/input service integration, and process/thread scheduling are also incomplete. Consequently `apk-run` cannot yet launch an APK from this repository, and TikTok, Payback 3 and other demanding apps have not been tested.
+
+See `PORTING_STATUS.md` for component-by-component status and the precise test evidence.

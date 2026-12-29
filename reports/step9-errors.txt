@@ -1,0 +1,192 @@
+art/libartbase/base/file_utils.cc: too many arguments to function ‘int mkdir(const char*)’
+art/libartbase/base/mem_map_unix.cc: ‘mmap’ was not declared in this scope
+art/libartbase/base/unix_file/fd_file.cc: no matching function for call to ‘ReadFullyGeneric<unix_file::pread>(int&, void*&, size_t&, size_t&)’
+art/libdexfile/dex/dex_file.cc: zlib.h: No such file or directory
+art/libdexfile/external/dex_file_ext.cc: ‘int32_t’ does not name a type
+art/runtime/aot_class_linker.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/arch/x86/entrypoints_init_x86.cc: #error "File and symbols only for use within libart."
+art/runtime/arch/x86/fault_handler_x86.cc: sys/ucontext.h: No such file or directory
+art/runtime/arch/x86/thread_x86.cc: sys/syscall.h: No such file or directory
+art/runtime/arch/x86_64/entrypoints_init_x86_64.cc: #error "File and symbols only for use within libart."
+art/runtime/arch/x86_64/thread_x86_64.cc: asm_defines.h: No such file or directory
+art/runtime/art_field.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/art_method.cc: #error "File and symbols only for use within libart."
+art/runtime/base/locks.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/base/mutex.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/base/timing_logger.cc: ‘static void art::Runtime::DoAndMaybeSwitchInterpreter(Action) [with Action = art::Runtime::SetNonStandardExitsEnabled()::<lambda()>]’, declared using local type ‘art::Runtime::SetNonStandardExitsEnabled()::<lambda()>’, is used but never defined [-fpermissive]
+art/runtime/cha.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/class_linker.cc: #error "File and symbols only for use within libart."
+art/runtime/class_loader_context.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/class_root.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/class_table.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/common_throws.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/debug_print.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/debugger.cc: #error "File and symbols only for use within libart."
+art/runtime/dex/dex_file_annotations.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/elf_file.cc: elf.h: No such file or directory
+art/runtime/entrypoints/entrypoint_utils.cc: #error "File and symbols only for use within libart."
+art/runtime/entrypoints/jni/jni_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/math_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_cast_entrypoints.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/entrypoints/quick/quick_deoptimization_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_dexcache_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_entrypoints_enum.cc: ‘pthread_key_t’ does not name a type
+art/runtime/entrypoints/quick/quick_field_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_fillarray_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_jni_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_lock_entrypoints.cc: ‘pthread_key_t’ does not name a type
+art/runtime/entrypoints/quick/quick_thread_entrypoints.cc: ‘pthread_key_t’ does not name a type
+art/runtime/entrypoints/quick/quick_throw_entrypoints.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc: #error "File and symbols only for use within libart."
+art/runtime/exec_utils.cc: sys/wait.h: No such file or directory
+art/runtime/fault_handler.cc: sys/ucontext.h: No such file or directory
+art/runtime/gc/accounting/card_table.cc: ‘static void art::Runtime::DoAndMaybeSwitchInterpreter(Action) [with Action = art::Runtime::SetNonStandardExitsEnabled()::<lambda()>]’, declared using local type ‘art::Runtime::SetNonStandardExitsEnabled()::<lambda()>’, is used but never defined [-fpermissive]
+art/runtime/gc/accounting/mod_union_table.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/accounting/remembered_set.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/accounting/space_bitmap.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/allocation_record.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/allocator/dlmalloc.cc: expected unqualified-id before numeric constant
+art/runtime/gc/allocator/rosalloc.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/collector/concurrent_copying.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/collector/garbage_collector.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/collector/immune_spaces.cc: ‘static void art::Runtime::DoAndMaybeSwitchInterpreter(Action) [with Action = art::Runtime::SetNonStandardExitsEnabled()::<lambda()>]’, declared using local type ‘art::Runtime::SetNonStandardExitsEnabled()::<lambda()>’, is used but never defined [-fpermissive]
+art/runtime/gc/collector/mark_sweep.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/collector/semi_space.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/collector/sticky_mark_sweep.cc: ‘static void art::Runtime::DoAndMaybeSwitchInterpreter(Action) [with Action = art::Runtime::SetNonStandardExitsEnabled()::<lambda()>]’, declared using local type ‘art::Runtime::SetNonStandardExitsEnabled()::<lambda()>’, is used but never defined [-fpermissive]
+art/runtime/gc/heap.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/reference_processor.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/reference_queue.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/scoped_gc_critical_section.cc: ‘static void art::Runtime::DoAndMaybeSwitchInterpreter(Action) [with Action = art::Runtime::SetNonStandardExitsEnabled()::<lambda()>]’, declared using local type ‘art::Runtime::SetNonStandardExitsEnabled()::<lambda()>’, is used but never defined [-fpermissive]
+art/runtime/gc/space/bump_pointer_space.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/space/dlmalloc_space.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/space/image_space.cc: sys/statvfs.h: No such file or directory
+art/runtime/gc/space/large_object_space.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/space/malloc_space.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/space/region_space.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/space/rosalloc_space.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/gc/space/space.cc: ‘static void art::Runtime::DoAndMaybeSwitchInterpreter(Action) [with Action = art::Runtime::SetNonStandardExitsEnabled()::<lambda()>]’, declared using local type ‘art::Runtime::SetNonStandardExitsEnabled()::<lambda()>’, is used but never defined [-fpermissive]
+art/runtime/gc/space/zygote_space.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/task_processor.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/gc/verification.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/hidden_api.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/hprof/hprof.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/image.cc: lz4.h: No such file or directory
+art/runtime/indirect_reference_table.cc: ‘pthread_key_t’ does not name a type
+art/runtime/instrumentation.cc: #error "File and symbols only for use within libart."
+art/runtime/intern_table.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/interpreter.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/interpreter/interpreter_cache.cc: ‘pthread_key_t’ does not name a type
+art/runtime/interpreter/interpreter_common.cc: #error "File and symbols only for use within libart."
+art/runtime/interpreter/interpreter_intrinsics.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/interpreter_switch_impl0.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/interpreter_switch_impl1.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/interpreter_switch_impl2.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/interpreter_switch_impl3.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/lock_count_data.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/interpreter/mterp/mterp.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/interpreter/mterp/mterp_stub.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/shadow_frame.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/interpreter/unstarted_runtime.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/jdwp/jdwp_adb.cc: sys/socket.h: No such file or directory
+art/runtime/jdwp/jdwp_event.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/jdwp/jdwp_handler.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/jdwp/jdwp_main.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/jdwp/jdwp_request.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/jdwp/jdwp_socket.cc: arpa/inet.h: No such file or directory
+art/runtime/jdwp/object_registry.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/jit/jit.cc: #error "File and symbols only for use within libart."
+art/runtime/jit/jit_code_cache.cc: #error "File and symbols only for use within libart."
+art/runtime/jit/profile_saver.cc: sys/resource.h: No such file or directory
+art/runtime/jit/profiling_info.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/jni/check_jni.cc: zlib.h: No such file or directory
+art/runtime/jni/java_vm_ext.cc: nativebridge/native_bridge.h: No such file or directory
+art/runtime/jni/jni_env_ext.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/jni/jni_internal.cc: link.h: No such file or directory
+art/runtime/method_handles.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/array.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/class.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/class_ext.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/dex_cache.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/emulated_stack_frame.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/executable.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/field.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/mirror/method.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/mirror/method_handle_impl.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/method_handles_lookup.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/method_type.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/object.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/stack_trace_element.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/string.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/mirror/throwable.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/mirror/var_handle.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/monitor.cc: ‘posix_memalign’ was not declared in this scope
+art/runtime/monitor_linux.cc: ‘posix_memalign’ was not declared in this scope
+art/runtime/monitor_objects_stack_visitor.cc: ‘posix_memalign’ was not declared in this scope
+art/runtime/monitor_pool.cc: ‘posix_memalign’ was not declared in this scope
+art/runtime/native/dalvik_system_DexFile.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/dalvik_system_VMDebug.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/dalvik_system_VMRuntime.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/dalvik_system_VMStack.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/dalvik_system_ZygoteHooks.cc: sys/resource.h: No such file or directory
+art/runtime/native/java_lang_Class.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_Object.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_String.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_StringFactory.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_System.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_Thread.cc: ‘posix_memalign’ was not declared in this scope
+art/runtime/native/java_lang_Throwable.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_VMClassLoader.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_invoke_MethodHandleImpl.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_ref_FinalizerReference.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_ref_Reference.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/java_lang_reflect_Array.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_reflect_Constructor.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_reflect_Executable.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_reflect_Field.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_reflect_Method.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_reflect_Parameter.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/native/java_lang_reflect_Proxy.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/libcore_util_CharsetUtils.cc: unicode/utf16.h: No such file or directory
+art/runtime/native/org_apache_harmony_dalvik_ddmc_DdmServer.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/org_apache_harmony_dalvik_ddmc_DdmVmInternal.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native/sun_misc_Unsafe.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/native_bridge_art_interface.cc: nativebridge/native_bridge.h: No such file or directory
+art/runtime/native_stack_dump.cc: sys/ucontext.h: No such file or directory
+art/runtime/non_debuggable_classes.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/oat_file.cc: link.h: No such file or directory
+art/runtime/oat_file_assistant.cc: zlib.h: No such file or directory
+art/runtime/oat_file_manager.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/oat_quick_method_header.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/object_lock.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/parsed_options.cc: expected identifier before ‘const’
+art/runtime/quick_exception_handler.cc: #error "File and symbols only for use within libart."
+art/runtime/reference_table.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/reflection.cc: ‘pthread_key_t’ does not name a type
+art/runtime/runtime.cc: sys/mount.h: No such file or directory
+art/runtime/runtime_callbacks.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/runtime_common.cc: sys/utsname.h: No such file or directory
+art/runtime/runtime_intrinsics.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/runtime_linux.cc: sys/utsname.h: No such file or directory
+art/runtime/runtime_options.cc: expected identifier before ‘const’
+art/runtime/scoped_thread_state_change.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/signal_catcher.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/stack.cc: #error "File and symbols only for use within libart."
+art/runtime/stack_map.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/thread.cc: sys/resource.h: No such file or directory
+art/runtime/thread_linux.cc: ‘pthread_key_t’ does not name a type
+art/runtime/thread_list.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/thread_pool.cc: sys/resource.h: No such file or directory
+art/runtime/ti/agent.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/trace.cc: ‘pthread_t’ does not name a type; did you mean ‘_threadid’?
+art/runtime/transaction.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/var_handles.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/vdex_file.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/verifier/class_verifier.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/verifier/method_verifier.cc: static assertion failed: pid_t should fit in 32 bits
+art/runtime/verifier/reg_type.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/verifier/reg_type_cache.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/verifier/register_line.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/verifier/verifier_deps.cc: ‘pthread_key_t’ does not name a type
+art/runtime/verify_object.cc: static assertion failed: java.lang.Class.clinitThreadId size check
+art/runtime/well_known_classes.cc: #error "File and symbols only for use within libart."
