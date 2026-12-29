@@ -48,19 +48,16 @@ jobs:
           if (-not $selected) {
             throw "LLVM 20 clang-cl.exe and llvm-rc.exe were not found. Refusing to silently fall back to the older Visual Studio LLVM."
           }
-          # GITHUB_PATH entries from later lines can take precedence. Persist a
-          # single selected directory via GITHUB_ENV so clang-cl and llvm-rc
-          # both resolve to the same LLVM installation in following steps.
-          "WINAND_LLVM_BIN=$selected" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          # Add only the selected directory. GitHub prepends this entry to PATH
+          # for subsequent steps, ahead of the Visual Studio bundled LLVM.
           $selected | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          foreach ($name in @('git', 'cmake', 'ninja', 'clang-cl', 'llvm-rc')) {
+          foreach ($name in @('git', 'cmake', 'ninja')) {
             if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
               throw "Required source-build tool is unavailable: $name"
             }
           }
-          (Get-Command clang-cl).Source
-          clang-cl --version
-          llvm-rc /?
+          & (Join-Path $selected 'clang-cl.exe') --version
+          & (Join-Path $selected 'llvm-rc.exe') /?
       
       - name: Build pinned WinAnd x64 Debug source without downloading Android images
         shell: pwsh
