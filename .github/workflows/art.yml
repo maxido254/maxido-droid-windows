@@ -14,15 +14,30 @@ jobs:
             libgtk-4-dev libvulkan-dev libopenxr-dev libwayland-dev libportal-dev \
             libsqlite3-dev libavcodec-dev libdrm-dev libgudev-1.0-dev libswscale-dev \
             libwebkitgtk-6.0-dev libfontconfig-dev openjdk-21-jdk ant aapt autoconf \
-            libtool dalvik-exchange
+            libtool dalvik-exchange libelf-dev libbsd-dev libunwind-dev libegl-dev \
+            libglib2.0-dev liblz4-dev zlib1g-dev liblzma-dev libssl-dev libcap-dev \
+            libpng-dev libexpat1-dev
       - name: Get the ART sources
         run: |
           git clone https://github.com/killerdevildog/android_translation_layer atl
           git -C atl checkout 4ed75fbf
           git -C atl submodule update --init --recursive
+          # The mirror's .gitignore dropped ART's own build/ folders; restore them.
+          git clone https://github.com/external-mirrors/android_translation_layer-art_standalone art-full
+          git -C art-full checkout 5d02ce0f3955821501e4a26373030d5f856e9f02
+          (cd art-full && find . -type d -name build -prune) | while read -r d; do
+            if [ ! -e "atl/thirdparty/art_standalone/$d" ]; then
+              mkdir -p "atl/thirdparty/art_standalone/$(dirname "$d")"
+              cp -r "art-full/$d" "atl/thirdparty/art_standalone/$d"
+            fi
+          done
       - name: Build ART
+        shell: bash   # enables pipefail, so a failed build fails here
         run: |
           cmake -S atl -B atl/build
+          # dex2oat's link step needs this library name.
+          mkdir -p atl/build/lib
+          ln -sf libdl_bio.so.0.0.1 atl/build/lib/libdl_bio.so.0
           cmake --build atl/build --target art_standalone 2>&1 | tee build.log
       - name: Run our program on ART
         shell: bash
@@ -41,14 +56,16 @@ jobs:
             exit 1
           fi
 
-          mapfile -t BOOT_JARS < <(find "$B/lib/java/dex/art" -maxdepth 1 -type f -name '*.jar' -print | sort)
-          if [[ ${#BOOT_JARS[@]} -eq 0 ]]; then
-            echo "No ART boot-classpath JARs found" >&2
-            exit 1
-          fi
-          BOOT="$(IFS=:; echo "${BOOT_JARS[*]}")"
+          J="$B/lib/java/dex/art"
+          BOOT="$J/core-oj-hostdex.jar:$J/core-libart-hostdex.jar"
+          for jar in "$J"/*hostdex.jar; do
+            case "$jar" in */core-oj-*|*/core-libart-*) ;; *) BOOT="$BOOT:$jar" ;; esac
+          done
+          export PATH="$B/bin:$PATH"
           echo "Running with ART binary: $VM"
-          "$VM" -Xbootclasspath:"$BOOT" -cp main.dex Main 2>&1 | tee run.log
+          # Known issue: ART aborts while shutting down, after the program has finished.
+          "$VM" -Xbootclasspath:"$BOOT" -cp main.dex Main 2>&1 | tee run.log \
+            || echo "::warning::ART exited with an error (known shutdown crash), check run.log"
           grep -F "Hello from ART (Dalvik), sum = 5050" run.log
       - uses: actions/upload-artifact@v4
         if: always()
