@@ -98,14 +98,23 @@ if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $upstreamCommit) {
     throw "WinAnd source revision mismatch. Expected $upstreamCommit; found $actualCommit."
 }
 
-# Apply a narrowly scoped validation-order fix. Invalid service names must be
-# rejected before runtime discovery, which otherwise masks input validation.
-$servicePatch = Join-Path $repoRoot "scripts\patches\winand-service-name-validation.patch"
-if (-not (Test-Path $servicePatch -PathType Leaf)) {
-    throw "Required WinAnd compatibility patch is missing: $servicePatch"
+# Apply a narrowly scoped validation-order fix after verifying the pinned source.
+# Invalid names must be rejected before runtime discovery.
+$serviceSource = Join-Path $sourceDir "winand\src\internal\service.cpp"
+$serviceText = [System.IO.File]::ReadAllText($serviceSource)
+$oldOrder = @"
+    const auto runtime = winand::cli::Select(PathText(selected));
+    const auto key = ipc::NormalizeServiceName(utf16(input_name));
+"@
+$newOrder = @"
+    const auto key = ipc::NormalizeServiceName(utf16(input_name));
+    const auto runtime = winand::cli::Select(PathText(selected));
+"@
+if (-not $serviceText.Contains($oldOrder)) {
+    throw "Pinned WinAnd service source no longer matches the expected validation-order context."
 }
-Invoke-Checked $git @("-C", $sourceDir, "apply", "--check", $servicePatch) "Validate the WinAnd service-name patch"
-Invoke-Checked $git @("-C", $sourceDir, "apply", $servicePatch) "Apply the WinAnd service-name validation fix"
+$serviceText = $serviceText.Replace($oldOrder, $newOrder)
+[System.IO.File]::WriteAllText($serviceSource, $serviceText, [System.Text.UTF8Encoding]::new($false))
 
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
