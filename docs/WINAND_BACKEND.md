@@ -35,8 +35,8 @@ Install and expose on `PATH`:
 - Git
 - CMake 3.24 or newer
 - Ninja
-- LLVM `clang-cl` and `llvm-rc`
 - Visual Studio C++ linker and Windows SDK (provided by the Developer shell)
+- Network access for the build helper to fetch its pinned LLVM distribution
 
 The source-only build is the default and does not download an Android system
 image. This is deliberate: the pinned upstream revision's own roadmap reports
@@ -44,10 +44,14 @@ that full AOSP preparation is blocked when its native planner encounters
 `callq *%gs:0x1d8` in `libart.so`. The upstream project reports 58/60 passing tests in its full Windows Debug
 suite; the two documented upstream blockers are broker control-section
 creation and an Android 17 WindowSession reply-layout assertion. This
-repository's focused integration job disables optional DevTools and AOSP
-staging, so it runs the 52-test core suite with those same two known blockers
-excluded. The CI test build uses Debug because that is the upstream-reported
-CTest baseline; Release can be selected separately for optimized binaries.
+this repository's earlier 51-test core run using runner LLVM 20.1.8 passed
+44 tests and failed 7 (including Bionic/WUGE timeouts, ART-session/ELF/native-
+preparation assertions, the CLI validation assertion, and a cw32 test crash).
+That result is not a pass. CI is being aligned with WinAnd's own pinned LLVM
+21.1.8 distribution before those tests are treated as a stable baseline.
+Only the two upstream-documented broker and WindowSession failures are
+excluded; the remaining tests stay gating. Debug is the default test
+configuration; Release can be selected separately for optimized binaries.
 
 The optional AOSP staging path can be attempted with
 `-StageAndroidRuntime`, but it can require substantial free disk space, CPU
@@ -72,7 +76,11 @@ From the repository root:
 ```
 
 The helper clones WinAnd into `build/winand-backend/_deps/WinAnd` at the
-pinned commit and builds into `build/winand-backend/build`. It does not
+pinned commit, stages the upstream-pinned LLVM 21.1.8 distribution after
+verifying its SHA-256 and license-file hashes, and builds into
+`build/winand-backend/build`. The same LLVM directory supplies clang-cl,
+clang, LLD, llvm-rc, llvm-objdump, and llvm-readobj so fixture generation
+and native preparation do not mix toolchain versions. It does not
 overwrite or modify the existing `windows_native` source tree or build
 directory. Existing WinAnd checkouts with a different remote or uncommitted
 changes are rejected rather than overwritten.
