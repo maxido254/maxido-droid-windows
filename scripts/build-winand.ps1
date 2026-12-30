@@ -144,6 +144,19 @@ if ($serviceText.Contains("RegisteredRuntimes().folders.empty()")) {
 $serviceText = $serviceText.Replace($listAnchor, $listAnchor + $emptyList)
 [System.IO.File]::WriteAllText($serviceSource, $serviceText, [System.Text.UTF8Encoding]::new($false))
 
+# The two Bionic suites are substantial in Debug. Give the Windows CI runner
+# enough time to finish them, while keeping both tests fully gating.
+$bionicCMake = Join-Path $sourceDir "winandsys\libbionic-win\CMakeLists.txt"
+$bionicText = [System.IO.File]::ReadAllText($bionicCMake)
+foreach ($test in @("libbionic-win.all", "libbionic-win.wuge_jit_identity")) {
+    $oldTimeout = "set_tests_properties($test PROPERTIES TIMEOUT 30)"
+    if (-not $bionicText.Contains($oldTimeout)) {
+        throw "Pinned timeout setting for $test not found."
+    }
+    $bionicText = $bionicText.Replace($oldTimeout, "set_tests_properties($test PROPERTIES TIMEOUT 180)")
+}
+[System.IO.File]::WriteAllText($bionicCMake, $bionicText, [System.Text.UTF8Encoding]::new($false))
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
