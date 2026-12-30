@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include <vector>
 
+using namespace atl::arm64;
+
 namespace {
 void put32(std::vector<std::uint8_t>& bytes, std::size_t at, std::uint32_t value) {
   for (unsigned i = 0; i < 4; ++i) bytes.at(at + i) = static_cast<std::uint8_t>(value >> (i * 8));
