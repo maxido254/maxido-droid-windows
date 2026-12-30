@@ -52,6 +52,11 @@ target_link_libraries(apk-package PRIVATE atl_runtime_foundations)
 add_executable(apk-run src/apk_run_main.cpp)
 target_link_libraries(apk-run PRIVATE atl_runtime_foundations)
 
+# Standalone AArch64 ELF entry-point runner using the Blood translation backend.
+# This is a native-code diagnostic path, not a complete Android linker or syscall runtime.
+add_executable(arm64-elf-run src/arm64_elf_run_main.cpp)
+target_link_libraries(arm64-elf-run PRIVATE atl_runtime_foundations)
+
 add_executable(elf-inspect src/elf_inspect_main.cpp)
 target_link_libraries(elf-inspect PRIVATE atl_runtime_foundations)
 
