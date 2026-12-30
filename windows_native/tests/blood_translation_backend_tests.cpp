@@ -80,7 +80,20 @@ int main() {
             "Blood CpuState adapter register conversion mismatch");
     require(cpu.instructions_executed == 3 && cpu.pc == base + 12,
             "Blood CpuState adapter state conversion mismatch");
-    std::cout << "Blood AArch64 ABI and execution smoke test passed\n";
+
+    std::vector<std::uint8_t> reference_memory(256, 0);
+    put32(reference_memory, 0, 0xD2800540u);
+    put32(reference_memory, 4, 0x91002001u);
+    put32(reference_memory, 8, 0xD4000001u);
+    atl::arm64::Interpreter reference(base, reference_memory);
+    const auto reference_result = reference.run(16);
+    require(reference_result.halted && reference_result.instructions == cpu_result.instructions,
+            "Blood and C++ reference interpreter stop conditions differ");
+    require(reference.state().x[0] == cpu.x[0] && reference.state().x[1] == cpu.x[1] &&
+            reference.state().pc == cpu.pc &&
+            reference.state().instructions_executed == cpu.instructions_executed,
+            "Blood and C++ reference interpreter state diverged");
+    std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
