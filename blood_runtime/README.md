@@ -18,7 +18,7 @@ separate Windows x64 basic-block JIT for the core integer subset.
 
 The Windows host now includes a genuine runtime-generated x64 basic-block compiler
 (`atl::arm64::X64Jit`). It emits native x64 instructions for NOP, MOVZ/MOVK,
-non-flag-setting ADD/SUB immediate, B/BL and CBZ/CBNZ. Unsupported instructions
+non-flag-setting ADD/SUB immediate, ADR/ADRP, B/BL and CBZ/CBNZ. Unsupported instructions
 fall back to the reference interpreter. Blocks use W^X memory permissions and exact
 instruction-budget checks. This is a first JIT tier, not full AArch64 ISA coverage:
 SIMD/FP, atomics, system registers, exception delivery, and most load/store forms
