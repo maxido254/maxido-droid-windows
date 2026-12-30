@@ -116,6 +116,34 @@ if (-not $serviceText.Contains($oldOrder)) {
 $serviceText = $serviceText.Replace($oldOrder, $newOrder)
 [System.IO.File]::WriteAllText($serviceSource, $serviceText, [System.Text.UTF8Encoding]::new($false))
 
+# A service catalogue is validly empty before the first WinAndSys runtime is registered.
+# Keep both machine-readable and human-readable list output structured in that state.
+$serviceText = [System.IO.File]::ReadAllText($serviceSource)
+$listAnchor = 'int ServiceListAction(const fs::path& selected, Output& output) {'
+if (-not $serviceText.Contains($listAnchor)) {
+    throw "Pinned WinAnd ServiceListAction not found."
+}
+$emptyList = @"
+
+    if (selected.empty() && winand::cli::RegisteredRuntimes().folders.empty()) {
+        if (output.Options().format == OutputFormat::json || output.Options().format == OutputFormat::jsonl) {
+            output.Write(Value{Value::Object{{L"services", Value{Value::Array{}}}}});
+        } else {
+            output.Write(Table{
+                .title = {},
+                .columns = {"Service Name", "State", "Automatic"},
+                .rows = {}
+            });
+        }
+        return 0;
+    }
+"@
+if ($serviceText.Contains("RegisteredRuntimes().folders.empty()")) {
+    throw "Pinned WinAnd service source already contains the empty-catalogue patch."
+}
+$serviceText = $serviceText.Replace($listAnchor, $listAnchor + $emptyList)
+[System.IO.File]::WriteAllText($serviceSource, $serviceText, [System.Text.UTF8Encoding]::new($false))
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
