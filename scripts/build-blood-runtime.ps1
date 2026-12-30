@@ -60,6 +60,7 @@ if (-not $SkipHostSmoke) {
         "-I", (Join-Path $root "windows_native\\include"),
         (Join-Path $root "windows_native\\src\\blood_translation_backend.cpp"),
         (Join-Path $root "windows_native\\src\\arm64_interpreter.cpp"),
+        (Join-Path $root "windows_native\\src\\arm64_x64_jit.cpp"),
         (Join-Path $root "windows_native\\src\\elf_loader.cpp"),
         (Join-Path $root "windows_native\\src\\arm64_elf_run_main.cpp"),
         "-o", $elfRunner
