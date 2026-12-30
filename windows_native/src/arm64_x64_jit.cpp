@@ -169,10 +169,10 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       }
       if (rd != 31) {
         if (is64) store_rax(code, state_offset(rd, false));
-        else store_eax(code, state_offset(rd, false));
+        else store_rax(code, state_offset(rd, false));
       } else if (rn == 31) {
         if (is64) store_rax(code, offsetof(CpuState, sp));
-        else store_eax(code, offsetof(CpuState, sp));
+        else store_rax(code, offsetof(CpuState, sp));
       }
       ++count; current = next; continue;
     }
