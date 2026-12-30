@@ -68,10 +68,15 @@ priv fn reg_write(mut state: [u8], index: u32, value: u64, is64: bool, sp_allowe
     }
 }
 
-priv fn branch_target(pc: u64, encoded: u64, bits: u32) -> u64 {
+priv fn branch_target(pc: u64, encoded: u64, bits: u32) -> Option<u64> {
     let sign = 1u64 << (bits - 1u32)
     let width = 1u64 << bits
-    if (encoded & sign) != 0u64 { pc - (width - encoded) } else { pc + encoded }
+    if (encoded & sign) != 0u64 {
+        let distance = width - encoded
+        if pc < distance { .None } else { .Some(pc - distance) }
+    } else {
+        if pc > std.u64.MAX - encoded { .None } else { .Some(pc + encoded) }
+    }
 }
 
 pub fn abi_version() -> u32 { ABI_VERSION }
@@ -82,6 +87,7 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
     if read_u32(state, 268u64) != 0u32 { return STATUS_HALTED }
 
     let pc = read_u64(state, 256u64)
+    if pc > std.u64.MAX - 4u64 { return ERR_MEMORY }
     let code_off = match guest_offset(memory.len(), base, pc, 4u64) {
         .Some(off) => off,
         .None => return ERR_MEMORY,
@@ -111,12 +117,15 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let shift = if (insn & (1u32 << 22u32)) != 0u32 { 12u32 } else { 0u32 }
         let imm = ((insn >> 10u32) & 0xFFFu32).to_u64() << shift
         let left = reg_read(state, rn, true)
-        let result = if sub { left - imm } else { left + imm }
+        let result = if sub { left.wrapping_sub(imm) } else { left.wrapping_add(imm) }
         reg_write(mut state, rd, result, is64, true)
     } else if (insn & 0x7C000000u32) == 0x14000000u32 {
         // B / BL
         let encoded = (insn & 0x03FFFFFFu32).to_u64() << 2u32
-        let target = branch_target(pc, encoded, 28u32)
+        let target = match branch_target(pc, encoded, 28u32) {
+            .Some(value) => value,
+            .None => return ERR_MEMORY,
+        }
         if (insn & 0x80000000u32) != 0u32 { write_u64(mut state, 30u64 * 8u64, next_pc) }
         write_u64(mut state, 256u64, target)
     } else if (insn & 0x7E000000u32) == 0x34000000u32 {
@@ -128,13 +137,19 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let take = if nonzero { tested != 0u64 } else { tested == 0u64 }
         if take {
             let encoded = ((insn >> 5u32) & 0x7FFFFu32).to_u64() << 2u32
-            write_u64(mut state, 256u64, branch_target(pc, encoded, 21u32))
+            let target = match branch_target(pc, encoded, 21u32) {
+                .Some(value) => value,
+                .None => return ERR_MEMORY,
+            }
+            write_u64(mut state, 256u64, target)
         }
     } else if (insn & 0xFFC00000u32) == 0xF9000000u32 || (insn & 0xFFC00000u32) == 0xF9400000u32 {
         // STR / LDR X unsigned immediate
         let load = (insn & 0xFFC00000u32) == 0xF9400000u32
         let offset = ((insn >> 10u32) & 0xFFFu32).to_u64() * 8u64
-        let address = reg_read(state, rn, true) + offset
+        let address_base = reg_read(state, rn, true)
+        if address_base > std.u64.MAX - offset { return ERR_MEMORY }
+        let address = address_base + offset
         let data_off = match guest_offset(memory.len(), base, address, 8u64) {
             .Some(off) => off,
             .None => return ERR_MEMORY,
@@ -147,14 +162,14 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
     } else if (insn & 0xFFE0001Fu32) == 0xD4000001u32 {
         // SVC: stop at the host syscall boundary until a dispatcher is attached.
         write_u32(mut state, 268u64, 1u32)
-        let retired = read_u64(state, 272u64) + 1u64
+        let retired = read_u64(state, 272u64).wrapping_add(1u64)
         write_u64(mut state, 272u64, retired)
         return STATUS_HALTED
     } else {
         return ERR_INSTRUCTION
     }
 
-    let retired = read_u64(state, 272u64) + 1u64
+    let retired = read_u64(state, 272u64).wrapping_add(1u64)
     write_u64(mut state, 272u64, retired)
     STATUS_OK
 }
