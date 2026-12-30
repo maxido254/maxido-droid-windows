@@ -39,6 +39,7 @@ add_library(atl_runtime_foundations STATIC
   src/package_manager.cpp
   src/elf_loader.cpp
   src/arm64_interpreter.cpp
+  src/arm64_x64_jit.cpp
   src/blood_translation_backend.cpp
   src/binder.cpp
   src/framework_services.cpp
@@ -111,6 +112,10 @@ if(BUILD_TESTING)
   add_executable(arm64-interpreter-tests tests/arm64_interpreter_tests.cpp)
   target_link_libraries(arm64-interpreter-tests PRIVATE atl_runtime_foundations)
   add_test(NAME arm64-interpreter-tests COMMAND arm64-interpreter-tests)
+
+  add_executable(arm64-x64-jit-tests tests/arm64_x64_jit_tests.cpp)
+  target_link_libraries(arm64-x64-jit-tests PRIVATE atl_runtime_foundations)
+  add_test(NAME arm64-x64-jit-tests COMMAND arm64-x64-jit-tests)
 
   add_executable(blood-translation-backend-tests tests/blood_translation_backend_tests.cpp)
   target_link_libraries(blood-translation-backend-tests PRIVATE atl_runtime_foundations)
