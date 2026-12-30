@@ -179,6 +179,21 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       write_pc(code, target);
       ++count; terminal = true; current = target; break;
     }
+    if ((insn & 0x9F000000u) == 0x10000000u ||
+        (insn & 0x9F000000u) == 0x90000000u) { // ADR / ADRP
+      const auto immlo = (insn >> 29) & 3u;
+      const auto immhi = (insn >> 5) & 0x7ffffu;
+      const auto immediate = sign_extend((immhi << 2) | immlo, 21);
+      const bool page_relative = (insn & 0x80000000u) != 0;
+      const auto origin = page_relative ? (current & ~std::uint64_t{0xfff}) : current;
+      const auto target = static_cast<std::uint64_t>(
+          static_cast<std::int64_t>(origin) + (page_relative ? immediate * 4096 : immediate));
+      if (rd != 31) {
+        mov_rax_imm64(code, target);
+        store_rax(code, state_offset(rd, false));
+      }
+      ++count; current = next; continue;
+    }
     if ((insn & 0x7E000000u) == 0x34000000u) { // CBZ / CBNZ
       const bool nonzero = (insn & (1u << 24)) != 0;
       const auto value_offset = state_offset(rd, false);
