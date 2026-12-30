@@ -82,7 +82,13 @@ The first Blood-backed ARM64 execution module is built separately from the host:
 
 The script runs the Blood package tests, builds `atl_blood_runtime.dll` and its generated C header, then compiles and runs a native Windows host smoke test against the DLL. Blood 0.0.26 is pinned in CI by SHA-256. Windows x64 support in Blood 0.x is experimental.
 
-The DLL is not automatically used to launch APKs yet. It is an independently loadable ARM64 execution backend that is being integrated and differentially tested against the reference interpreter. It currently stops at SVC; no Android syscall, Bionic, JNI, ART or framework path is provided by this module.
+The DLL is not automatically used by `apk-run` to launch APKs. A separate `arm64-elf-run` diagnostic now maps an AArch64 ET_DYN image with the existing ELF loader, initializes a bounded guest stack, and executes its entry point through Blood:
+
+```powershell
+.\\build\\windows_native\\arm64-elf-run.exe .\\libguest.so .\\build\\blood-runtime\\atl_blood_runtime.dll 1000000
+```
+
+This path rejects non-AArch64 images, missing entry points and unresolved dynamic symbols. SVC/BRK stop at the host boundary; Android syscall dispatch, Bionic, JNI, ART and Android framework services are not supplied. Shared libraries without an executable entry point still require a real Android linker/JNI loader.
 
 ### Binder-style services
 
