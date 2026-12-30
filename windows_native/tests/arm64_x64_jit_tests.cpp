@@ -26,8 +26,6 @@ int main() {
     put32(memory, 12, 0xD4000001u); // SVC
 
     auto reference_memory = memory;
-    arm64::CpuState reference_state{};
-    reference_state.pc = base;
     Interpreter reference(base, reference_memory);
     const auto expected = reference.run(16);
 
