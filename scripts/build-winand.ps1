@@ -378,6 +378,40 @@ foreach ($testName in $wugeTraceFunctions) {
 }
 [System.IO.File]::WriteAllText($bionicTest, $bionicTestText, [System.Text.UTF8Encoding]::new($false))
 
+# Emit the exact AOT sidecar fields when the native-preparation regression fails.
+$prepTestsSource = Join-Path $sourceDir "winandsys\winand_runtime\tests\preparation_tests.cpp"
+$prepTestsText = [System.IO.File]::ReadAllText($prepTestsSource)
+$oldPlansRequire = @"
+        Require(plans_valid,
+                "Native preparation emitted missing binary records or a JSON plan");
+"@
+$newPlansRequire = @"
+        if (!plans_valid) {
+            const auto byte_at = [](const std::string& value, size_t offset) {
+                return offset < value.size()
+                    ? static_cast<unsigned>(static_cast<unsigned char>(value[offset])) : 256u;
+            };
+            std::cerr << "[native-prep-diagnostic] tls_size=" << tls.size()
+                      << " tls_magic=" << tls.starts_with("WATLS007")
+                      << " tls_count=" << byte_at(tls, 8)
+                      << " tls_record_flag=" << byte_at(tls, 420)
+                      << " tls_record_kind=" << byte_at(tls, 419)
+                      << " syscalls_size=" << syscalls.size()
+                      << " syscalls_magic=" << syscalls.starts_with("WASYSP03")
+                      << " syscalls_count=" << byte_at(syscalls, 8)
+                      << " syscalls_flags=" << byte_at(syscalls, 12)
+                      << " syscalls_record_a=" << byte_at(syscalls, 16)
+                      << " syscalls_record_b=" << byte_at(syscalls, 20) << '\n';
+        }
+        Require(plans_valid,
+                "Native preparation emitted missing binary records or a JSON plan");
+"@
+if (-not $prepTestsText.Contains($oldPlansRequire)) {
+    throw "Pinned native-preparation plan assertion was not found."
+}
+$prepTestsText = $prepTestsText.Replace($oldPlansRequire, $newPlansRequire)
+[System.IO.File]::WriteAllText($prepTestsSource, $prepTestsText, [System.Text.UTF8Encoding]::new($false))
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
