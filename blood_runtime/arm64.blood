@@ -357,7 +357,21 @@ test "Blood AArch64 ADD and SUB flag-setting semantics" {
     assert retired == 3i64
     assert read_u64(state, 16u64) == 0u64
     assert read_u64(state, 24u64) == std.u64.MAX
-    assert read_u32(state, 264u64) == 0xA0000000u32
+    assert read_u32(state, 264u64) == 0x80000000u32
+}
+
+test "Blood AArch64 ADDS sets zero and carry flags on 64-bit wrap" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 16] = [0; 16]
+    let base = 0x71100000u64
+    write_u64(mut state, 0u64, std.u64.MAX)
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xB1000402u32)
+    write_u32(mut memory, 4u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 4u64)
+    assert retired == 2i64
+    assert read_u64(state, 16u64) == 0u64
+    assert read_u32(state, 264u64) == 0x60000000u32
 }
 
 test "Blood AArch64 32-bit ADDS reports signed overflow" {
