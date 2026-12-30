@@ -1,0 +1,70 @@
+name: Blood translation runtime
+
+on:
+  push:
+    branches:
+      - feature/blood-translation-layer
+  pull_request:
+    branches:
+      - main
+      - integrate/winand-optional-backend
+      - feature/blood-translation-layer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blood-windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install LLVM toolchain
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang.exe -ErrorAction SilentlyContinue)) {
+            choco install llvm --yes --no-progress
+          }
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (Test-Path $llvm) { Add-Content $env:GITHUB_PATH $llvm }
+          if (-not (Get-Command clang.exe -ErrorAction SilentlyContinue)) {
+            throw "LLVM clang.exe is required by Blood"
+          }
+          if (-not (Get-Command lld-link.exe -ErrorAction SilentlyContinue)) {
+            throw "lld-link.exe is required by Blood"
+          }
+
+      - name: Download pinned Blood 0.0.26
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "blood-0.0.26-windows-x86_64.zip"
+          $url = "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb"
+          if ($actual -ne $expected) { throw "Blood archive SHA-256 mismatch: $actual" }
+          $dest = Join-Path $env:RUNNER_TEMP "blood"
+          Expand-Archive -Path $archive -DestinationPath $dest -Force
+          $exe = Get-ChildItem $dest -Filter blood.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "blood.exe missing from verified Blood archive" }
+          Add-Content $env:GITHUB_PATH $exe.DirectoryName
+          "BLOOD_EXE=$($exe.FullName)" | Add-Content $env:GITHUB_ENV
+
+      - name: Build Blood AArch64 runtime and exercise its C ABI
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\scripts\build-blood-runtime.ps1" -BloodExe "$env:BLOOD_EXE"
+
+      - name: Upload Blood runtime DLL and generated C header
+        uses: actions/upload-artifact@v4
+        with:
+          name: blood-translation-runtime-windows-x64
+          path: |
+            build/blood-runtime/atl_blood_runtime.dll
+            build/blood-runtime/atl_blood_runtime.h
+          if-no-files-found: error
