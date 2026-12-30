@@ -41,6 +41,7 @@ if (-not $SkipHostSmoke) {
         "-std=c++20", "-Wall", "-Wextra", "-Werror",
         "-I", (Join-Path $root "windows_native\include"),
         (Join-Path $root "windows_native\src\blood_translation_backend.cpp"),
+        (Join-Path $root "windows_native\src\arm64_interpreter.cpp"),
         (Join-Path $root "windows_native\tests\blood_translation_backend_tests.cpp"),
         "-o", $smoke
     )
