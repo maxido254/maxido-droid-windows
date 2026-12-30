@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "atl/arm64_interpreter.h"
+
 #include <filesystem>
 #include <span>
 #include <stdexcept>
@@ -38,6 +40,10 @@ class TranslationBackend {
                    std::span<std::uint8_t> guest_memory,
                    std::uint64_t guest_base,
                    std::uint64_t instruction_budget) const;
+  arm64::RunResult run(arm64::CpuState& state,
+                       std::span<std::uint8_t> guest_memory,
+                       std::uint64_t guest_base,
+                       std::uint64_t instruction_budget) const;
 
  private:
   using VersionFn = std::uint32_t (*)();
