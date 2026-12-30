@@ -50,5 +50,60 @@ if (-not $SkipHostSmoke) {
     $env:ATL_BLOOD_RUNTIME_DLL = $dll
     & $smoke
     if ($LASTEXITCODE -ne 0) { throw "Blood runtime host ABI smoke test failed" }
+
+    # Compile and exercise the actual ELF-to-Blood entry-point path with a tiny
+    # synthetic AArch64 ET_DYN image. This validates ELF mapping, stack setup,
+    # DLL loading and execution without pretending to boot Android/Bionic.
+    $elfRunner = Join-Path $OutDir "arm64-elf-run.exe"
+    $runnerArgs = @(
+        "-std=c++20", "-Wall", "-Wextra", "-Werror",
+        "-I", (Join-Path $root "windows_native\\include"),
+        (Join-Path $root "windows_native\\src\\blood_translation_backend.cpp"),
+        (Join-Path $root "windows_native\\src\\arm64_interpreter.cpp"),
+        (Join-Path $root "windows_native\\src\\elf_loader.cpp"),
+        (Join-Path $root "windows_native\\src\\arm64_elf_run_main.cpp"),
+        "-o", $elfRunner
+    )
+    & $clang.Source @runnerArgs
+    if ($LASTEXITCODE -ne 0) { throw "Blood-backed AArch64 ELF runner compilation failed" }
+
+    $fixturePath = Join-Path $OutDir "blood-elf-smoke.so"
+    $stream = [System.IO.File]::Open($fixturePath, [System.IO.FileMode]::Create)
+    $writer = [System.IO.BinaryWriter]::new($stream)
+    try {
+        $writer.Write([byte[]](0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        $writer.Write([UInt16]3)       # ET_DYN
+        $writer.Write([UInt16]183)     # EM_AARCH64
+        $writer.Write([UInt32]1)
+        $writer.Write([UInt64]0x1000)  # entry
+        $writer.Write([UInt64]64)      # program-header offset
+        $writer.Write([UInt64]0)       # section-header offset
+        $writer.Write([UInt32]0)
+        $writer.Write([UInt16]64)
+        $writer.Write([UInt16]56)
+        $writer.Write([UInt16]1)
+        $writer.Write([UInt16]64)
+        $writer.Write([UInt16]0)
+        $writer.Write([UInt16]0)
+        $writer.Write([UInt32]1)       # PT_LOAD
+        $writer.Write([UInt32]5)       # PF_R | PF_X
+        $writer.Write([UInt64]0x1000)
+        $writer.Write([UInt64]0x1000)
+        $writer.Write([UInt64]0)
+        $writer.Write([UInt64]12)
+        $writer.Write([UInt64]4096)
+        $writer.Write([UInt64]4096)
+        $writer.Write([byte[]](0x40, 0x05, 0x80, 0xD2, 0x01, 0x20, 0x10, 0x91, 0x01, 0x00, 0x00, 0xD4))
+    } finally {
+        $writer.Dispose()
+        $stream.Dispose()
+    }
+    $elfOutput = & $elfRunner $fixturePath $dll 16 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Blood-backed AArch64 ELF entry-point smoke test failed: $elfOutput" }
+    $elfText = ($elfOutput | Out-String)
+    if ($elfText -notmatch "retired 3 instructions" -or $elfText -notmatch "halted=yes") {
+        throw "Blood-backed AArch64 ELF runner did not execute the fixture as expected: $elfText"
+    }
+    Write-Host $elfText
 }
 Write-Host "Blood runtime build completed: $dll"
