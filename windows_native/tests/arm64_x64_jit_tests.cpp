@@ -1,0 +1,66 @@
+#include "atl/arm64_x64_jit.h"
+
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+void put32(std::vector<std::uint8_t>& bytes, std::size_t at, std::uint32_t value) {
+  for (unsigned i = 0; i < 4; ++i) bytes.at(at + i) = static_cast<std::uint8_t>(value >> (i * 8));
+}
+void require(bool ok, const char* message) {
+  if (!ok) throw std::runtime_error(message);
+}
+}
+
+int main() {
+  try {
+    constexpr std::uint64_t base = 0x41000000;
+    std::vector<std::uint8_t> memory(128, 0);
+    put32(memory, 0, 0xD2800540u); // MOVZ X0, #42
+    put32(memory, 4, 0x91002001u); // ADD X1, X0, #8
+    put32(memory, 8, 0xF2A24680u); // MOVK X0, #0x1234, LSL #16
+    put32(memory, 12, 0xD4000001u); // SVC
+
+    auto reference_memory = memory;
+    arm64::CpuState reference_state{};
+    reference_state.pc = base;
+    Interpreter reference(base, reference_memory);
+    const auto expected = reference.run(16);
+
+    X64Jit jit;
+    CpuState actual_state{};
+    actual_state.pc = base;
+    const auto actual = jit.run(actual_state, memory, base, 16);
+    require(actual.halted && expected.halted, "JIT/reference did not halt");
+    require(actual.instructions == expected.instructions, "JIT/reference retired count differs");
+    require(actual_state.x[0] == reference.state().x[0] &&
+            actual_state.x[1] == reference.state().x[1] &&
+            actual_state.pc == reference.state().pc &&
+            actual_state.halted == reference.state().halted,
+            "JIT state differs from reference interpreter");
+#ifdef _WIN32
+    require(jit.compiled_blocks() > 0, "Windows x64 did not compile a native block");
+    require(jit.translated_instructions() >= 3, "Windows x64 translated no useful instructions");
+#endif
+
+    std::vector<std::uint8_t> branch_memory(64, 0);
+    put32(branch_memory, 0, 0xB4000040u); // CBZ X0, +8
+    put32(branch_memory, 4, 0xD2800021u); // MOVZ X1, #1 (skipped)
+    put32(branch_memory, 8, 0xD2800042u); // MOVZ X2, #2
+    put32(branch_memory, 12, 0xD4000001u);
+    CpuState branch_state{};
+    branch_state.pc = base;
+    const auto branch_result = jit.run(branch_state, branch_memory, base, 16);
+    require(branch_result.halted && branch_state.x[1] == 0 && branch_state.x[2] == 2,
+            "JIT conditional branch semantics failed");
+    std::cout << "ARM64 x64 JIT differential tests passed; compiled blocks="
+              << jit.compiled_blocks() << ", translated instructions="
+              << jit.translated_instructions() << '\n';
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}
