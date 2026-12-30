@@ -162,7 +162,7 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let immhi = ((insn >> 5u32) & 0x7FFFFu32).to_u64()
         let encoded = (immhi << 2u32) | immlo
         let is_page = (insn & 0x80000000u32) != 0u32
-        let origin = if is_page { pc & !0xFFFu64 } else { pc }
+        let origin = if is_page { pc & (std.u64.MAX ^ 0xFFFu64) } else { pc }
         let target = if is_page {
             match branch_target(origin, encoded << 12u32, 33u32) {
                 .Some(value) => value,
