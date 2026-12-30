@@ -1,0 +1,183 @@
+/// Blood-native AArch64 execution core for the Windows Android translation layer.
+///
+/// State wire layout (little-endian):
+///   x0..x30: 0..247, SP: 248, PC: 256, NZCV: 264,
+///   halted: 268, retired instruction count: 272; total 280 bytes.
+///
+/// This is a bounded interpreter core, not yet a full ARM64-to-x64 JIT.
+/// Unsupported instructions fail closed. Guest memory is supplied by the host.
+namespace atl.blood.arm64
+
+pub const ABI_VERSION: u32 = 1u32
+pub const STATE_BYTES: u64 = 280u64
+pub const STATUS_OK: i32 = 0i32
+pub const STATUS_HALTED: i32 = 1i32
+pub const ERR_STATE: i32 = -1i32
+pub const ERR_MEMORY: i32 = -2i32
+pub const ERR_INSTRUCTION: i32 = -3i32
+pub const ERR_BUDGET: i32 = -4i32
+
+priv fn read_u32(bytes: [u8], off: u64) -> u32 {
+    bytes[off].to_u32()
+        | (bytes[off + 1].to_u32() << 8u32)
+        | (bytes[off + 2].to_u32() << 16u32)
+        | (bytes[off + 3].to_u32() << 24u32)
+}
+
+priv fn read_u64(bytes: [u8], off: u64) -> u64 {
+    read_u32(bytes, off).to_u64() | (read_u32(bytes, off + 4u64).to_u64() << 32u32)
+}
+
+priv fn write_u32(mut bytes: [u8], off: u64, value: u32) {
+    bytes[off] = value.to_u8()
+    bytes[off + 1] = (value >> 8u32).to_u8()
+    bytes[off + 2] = (value >> 16u32).to_u8()
+    bytes[off + 3] = (value >> 24u32).to_u8()
+}
+
+priv fn write_u64(mut bytes: [u8], off: u64, value: u64) {
+    write_u32(mut bytes, off, value.to_u32())
+    write_u32(mut bytes, off + 4u64, (value >> 32u32).to_u32())
+}
+
+priv fn range_ok(total: u64, off: u64, size: u64) -> bool {
+    off <= total && size <= total - off
+}
+
+priv fn guest_offset(memory_len: u64, base: u64, address: u64, size: u64) -> Option<u64> {
+    if address < base { return .None }
+    let off = address - base
+    if !range_ok(memory_len, off, size) { return .None }
+    .Some(off)
+}
+
+priv fn reg_read(state: [u8], index: u32, sp_allowed: bool) -> u64 {
+    if index == 31u32 {
+        if sp_allowed { read_u64(state, 248u64) } else { 0u64 }
+    } else {
+        read_u64(state, index.to_u64() * 8u64)
+    }
+}
+
+priv fn reg_write(mut state: [u8], index: u32, value: u64, is64: bool, sp_allowed: bool) {
+    let result = if is64 { value } else { value.to_u32().to_u64() }
+    if index == 31u32 {
+        if sp_allowed { write_u64(mut state, 248u64, result) }
+    } else {
+        write_u64(mut state, index.to_u64() * 8u64, result)
+    }
+}
+
+priv fn branch_target(pc: u64, encoded: u64, bits: u32) -> u64 {
+    let sign = 1u64 << (bits - 1u32)
+    let width = 1u64 << bits
+    if (encoded & sign) != 0u64 { pc - (width - encoded) } else { pc + encoded }
+}
+
+pub fn abi_version() -> u32 { ABI_VERSION }
+
+/// Execute one AArch64 instruction. Returns 0 on success, 1 on SVC halt, negative on error.
+pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
+    if state.len() < STATE_BYTES || memory.len() == 0u64 { return ERR_STATE }
+    if read_u32(state, 268u64) != 0u32 { return STATUS_HALTED }
+
+    let pc = read_u64(state, 256u64)
+    let code_off = match guest_offset(memory.len(), base, pc, 4u64) {
+        .Some(off) => off,
+        .None => return ERR_MEMORY,
+    }
+    if (pc & 3u64) != 0u64 { return ERR_MEMORY }
+    let insn = read_u32(memory, code_off)
+    let next_pc = pc + 4u64
+    write_u64(mut state, 256u64, next_pc)
+
+    let rd = insn & 31u32
+    let rn = (insn >> 5u32) & 31u32
+
+    if insn == 0xD503201Fu32 {
+        // NOP
+    } else if (insn & 0x7F800000u32) == 0x52800000u32 || (insn & 0x7F800000u32) == 0xD2800000u32 {
+        // MOVZ W/X
+        let is64 = (insn >> 31u32) != 0u32
+        let shift = ((insn >> 21u32) & 3u32) * 16u32
+        let imm = ((insn >> 5u32) & 0xFFFFu32).to_u64() << shift
+        reg_write(mut state, rd, imm, is64, false)
+    } else if (insn & 0x7F000000u32) == 0x11000000u32 {
+        // ADD/SUB immediate W/X. Flag-setting variants are not implemented yet.
+        let is64 = (insn >> 31u32) != 0u32
+        let sub = (insn & (1u32 << 30u32)) != 0u32
+        let set_flags = (insn & (1u32 << 29u32)) != 0u32
+        if set_flags { return ERR_INSTRUCTION }
+        let shift = if (insn & (1u32 << 22u32)) != 0u32 { 12u32 } else { 0u32 }
+        let imm = ((insn >> 10u32) & 0xFFFu32).to_u64() << shift
+        let left = reg_read(state, rn, true)
+        let result = if sub { left - imm } else { left + imm }
+        reg_write(mut state, rd, result, is64, true)
+    } else if (insn & 0x7C000000u32) == 0x14000000u32 {
+        // B / BL
+        let encoded = (insn & 0x03FFFFFFu32).to_u64() << 2u32
+        let target = branch_target(pc, encoded, 28u32)
+        if (insn & 0x80000000u32) != 0u32 { write_u64(mut state, 30u64 * 8u64, next_pc) }
+        write_u64(mut state, 256u64, target)
+    } else if (insn & 0x7E000000u32) == 0x34000000u32 {
+        // CBZ / CBNZ
+        let is64 = (insn >> 31u32) != 0u32
+        let nonzero = (insn & (1u32 << 24u32)) != 0u32
+        let value = reg_read(state, rd, false)
+        let tested = if is64 { value } else { value.to_u32().to_u64() }
+        let take = if nonzero { tested != 0u64 } else { tested == 0u64 }
+        if take {
+            let encoded = ((insn >> 5u32) & 0x7FFFFu32).to_u64() << 2u32
+            write_u64(mut state, 256u64, branch_target(pc, encoded, 21u32))
+        }
+    } else if (insn & 0xFFC00000u32) == 0xF9000000u32 || (insn & 0xFFC00000u32) == 0xF9400000u32 {
+        // STR / LDR X unsigned immediate
+        let load = (insn & 0xFFC00000u32) == 0xF9400000u32
+        let offset = ((insn >> 10u32) & 0xFFFu32).to_u64() * 8u64
+        let address = reg_read(state, rn, true) + offset
+        let data_off = match guest_offset(memory.len(), base, address, 8u64) {
+            .Some(off) => off,
+            .None => return ERR_MEMORY,
+        }
+        if load {
+            reg_write(mut state, rd, read_u64(memory, data_off), true, false)
+        } else {
+            write_u64(mut memory, data_off, reg_read(state, rd, false))
+        }
+    } else if (insn & 0xFFE0001Fu32) == 0xD4000001u32 {
+        // SVC: stop at the host syscall boundary until a dispatcher is attached.
+        write_u32(mut state, 268u64, 1u32)
+        write_u64(mut state, 272u64, read_u64(state, 272u64) + 1u64)
+        return STATUS_HALTED
+    } else {
+        return ERR_INSTRUCTION
+    }
+
+    write_u64(mut state, 272u64, read_u64(state, 272u64) + 1u64)
+    STATUS_OK
+}
+
+/// Run at most budget instructions. Returns retired count, or a negative status.
+pub fn run(mut state: [u8], mut memory: [u8], base: u64, budget: u64) -> i64 {
+    if state.len() < STATE_BYTES || memory.len() == 0u64 { return ERR_STATE.to_i64() }
+    let start = read_u64(state, 272u64)
+    for _ in 0..budget {
+        let status = step(mut state, mut memory, base)
+        if status == STATUS_HALTED { return (read_u64(state, 272u64) - start).to_i64() }
+        if status < 0i32 { return status.to_i64() }
+    }
+    ERR_BUDGET.to_i64()
+}
+
+@export("atl_blood_arm64_abi_version")
+pub fn c_abi_version() -> u32 { abi_version() }
+
+@export("atl_blood_arm64_step")
+pub fn c_step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
+    step(mut state, mut memory, base)
+}
+
+@export("atl_blood_arm64_run")
+pub fn c_run(mut state: [u8], mut memory: [u8], base: u64, budget: u64) -> i64 {
+    run(mut state, mut memory, base, budget)
+}
