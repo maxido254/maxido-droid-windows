@@ -291,3 +291,52 @@ test "Blood AArch64 conditional branch skips the fallthrough instruction" {
     assert read_u64(state, 8u64) == 0u64
     assert read_u64(state, 16u64) == 2u64
 }
+
+test "Blood AArch64 MOVK and ADR preserve register semantics" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x50000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD28ACF00u32)
+    write_u32(mut memory, 4u64, 0xF2A24680u32)
+    write_u32(mut memory, 8u64, 0x10000081u32)
+    write_u32(mut memory, 12u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 4i64
+    assert read_u64(state, 0u64) == 0x12345678u64
+    assert read_u64(state, 8u64) == base + 24u64
+}
+
+test "Blood AArch64 scalar byte and word loads and stores" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 512] = [0; 512]
+    let base = 0x60000000u64
+    write_u64(mut state, 32u64, base + 256u64)
+    write_u64(mut state, 24u64, 0xA5u64)
+    write_u64(mut state, 40u64, 0x12345678u64)
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0x39000883u32)
+    write_u32(mut memory, 4u64, 0x39400485u32)
+    write_u32(mut memory, 8u64, 0xB9000885u32)
+    write_u32(mut memory, 12u64, 0xB9400886u32)
+    write_u32(mut memory, 16u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 5i64
+    assert memory[258u64] == 0xA5u8
+    assert read_u64(state, 40u64) == 0xA5u64
+    assert read_u64(state, 48u64) == 0xA5u64
+}
+
+test "Blood AArch64 RET branches to the link register target" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x70000000u64
+    write_u64(mut state, 240u64, base + 8u64)
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD65F03C0u32)
+    write_u32(mut memory, 4u64, 0xD2800021u32)
+    write_u32(mut memory, 8u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 2i64
+    assert read_u64(state, 8u64) == 0u64
+}
