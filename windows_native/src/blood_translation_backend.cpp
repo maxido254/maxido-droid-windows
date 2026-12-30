@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #endif
 
+#include <array>
 #include <utility>
 
 namespace atl::blood {
@@ -107,6 +108,62 @@ std::int64_t TranslationBackend::run(std::span<std::uint8_t> state,
     throw BackendError("invalid guest state or memory span");
   return run_(state.data(), state.size(), guest_memory.data(), guest_memory.size(),
               guest_base, instruction_budget);
+}
+
+arm64::RunResult TranslationBackend::run(arm64::CpuState& cpu,
+                                         std::span<std::uint8_t> guest_memory,
+                                         std::uint64_t guest_base,
+                                         std::uint64_t instruction_budget) const {
+  std::array<std::uint8_t, kGuestStateBytes> wire{};
+  const auto write64 = [&wire](std::size_t offset, std::uint64_t value) {
+    for (unsigned i = 0; i < 8; ++i)
+      wire[offset + i] = static_cast<std::uint8_t>(value >> (i * 8));
+  };
+  const auto read64 = [&wire](std::size_t offset) {
+    std::uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i)
+      value |= static_cast<std::uint64_t>(wire[offset + i]) << (i * 8);
+    return value;
+  };
+  for (std::size_t i = 0; i < 31; ++i) write64(i * 8, cpu.x[i]);
+  write64(248, cpu.sp);
+  write64(256, cpu.pc);
+  std::uint32_t nzcv = (cpu.n ? 0x80000000u : 0u) |
+                       (cpu.z ? 0x40000000u : 0u) |
+                       (cpu.c ? 0x20000000u : 0u) |
+                       (cpu.v ? 0x10000000u : 0u);
+  for (unsigned i = 0; i < 4; ++i)
+    wire[264 + i] = static_cast<std::uint8_t>(nzcv >> (i * 8));
+  for (unsigned i = 0; i < 4; ++i)
+    wire[268 + i] = static_cast<std::uint8_t>((cpu.halted ? 1u : 0u) >> (i * 8));
+  write64(272, cpu.instructions_executed);
+
+  const auto retired = run(std::span<std::uint8_t>(wire), guest_memory,
+                           guest_base, instruction_budget);
+  if (retired < 0) {
+    switch (retired) {
+      case -1: throw BackendError("Blood ARM64 backend rejected the CPU state or guest memory");
+      case -2: throw BackendError("Blood ARM64 backend detected an out-of-range guest memory access");
+      case -3: throw BackendError("Blood ARM64 backend encountered an unsupported AArch64 instruction");
+      case -4: throw BackendError("Blood ARM64 backend exhausted its instruction budget");
+      default: throw BackendError("Blood ARM64 backend returned an unknown execution status");
+    }
+  }
+
+  for (std::size_t i = 0; i < 31; ++i) cpu.x[i] = read64(i * 8);
+  cpu.sp = read64(248);
+  cpu.pc = read64(256);
+  std::uint32_t flags = 0;
+  for (unsigned i = 0; i < 4; ++i)
+    flags |= static_cast<std::uint32_t>(wire[264 + i]) << (i * 8);
+  cpu.n = (flags & 0x80000000u) != 0;
+  cpu.z = (flags & 0x40000000u) != 0;
+  cpu.c = (flags & 0x20000000u) != 0;
+  cpu.v = (flags & 0x10000000u) != 0;
+  cpu.halted = read64(268) != 0;
+  cpu.instructions_executed = read64(272);
+  return arm64::RunResult{static_cast<std::uint64_t>(retired), cpu.halted,
+                          cpu.halted ? "SVC host syscall boundary" : "execution complete"};
 }
 
 }  // namespace atl::blood
