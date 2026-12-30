@@ -108,7 +108,7 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let shift = ((insn >> 21u32) & 3u32) * 16u32
         let imm = ((insn >> 5u32) & 0xFFFFu32).to_u64() << shift
         reg_write(mut state, rd, imm, is64, false)
-    } else if (insn & 0x7F000000u32) == 0x11000000u32 {
+    } else if (insn & 0x1F000000u32) == 0x11000000u32 {
         // ADD/SUB immediate W/X. Flag-setting variants are not implemented yet.
         let is64 = (insn >> 31u32) != 0u32
         let sub = (insn & (1u32 << 30u32)) != 0u32
