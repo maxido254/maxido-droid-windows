@@ -147,13 +147,15 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
     } else if (insn & 0xFFE0001Fu32) == 0xD4000001u32 {
         // SVC: stop at the host syscall boundary until a dispatcher is attached.
         write_u32(mut state, 268u64, 1u32)
-        write_u64(mut state, 272u64, read_u64(state, 272u64) + 1u64)
+        let retired = read_u64(state, 272u64) + 1u64
+        write_u64(mut state, 272u64, retired)
         return STATUS_HALTED
     } else {
         return ERR_INSTRUCTION
     }
 
-    write_u64(mut state, 272u64, read_u64(state, 272u64) + 1u64)
+    let retired = read_u64(state, 272u64) + 1u64
+    write_u64(mut state, 272u64, retired)
     STATUS_OK
 }
 
@@ -180,4 +182,29 @@ pub fn c_step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
 @export("atl_blood_arm64_run")
 pub fn c_run(mut state: [u8], mut memory: [u8], base: u64, budget: u64) -> i64 {
     run(mut state, mut memory, base, budget)
+}
+
+test "Blood AArch64 MOVZ ADD and SVC execution" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x10000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD2800540u32)
+    write_u32(mut memory, 4u64, 0x91002001u32)
+    write_u32(mut memory, 8u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 3i64
+    assert read_u64(state, 0u64) == 42u64
+    assert read_u64(state, 8u64) == 50u64
+    assert read_u64(state, 272u64) == 3u64
+    assert read_u64(state, 256u64) == base + 12u64
+}
+
+test "Blood AArch64 rejects unsupported instructions" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 8] = [0; 8]
+    let base = 0x20000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xFFFFFFFFu32)
+    assert step(mut state, mut memory, base) == ERR_INSTRUCTION
 }
