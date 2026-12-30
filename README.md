@@ -109,6 +109,7 @@ The DLL is not automatically used to launch APKs yet. It is an independently loa
 - GCC CTest: **15/15 passed**.
 - Python `unittest discover`: **16 passed**.
 - Existing experimental DEX interpreter regression samples: **5 passed**.
+- Blood 0.0.26 Windows x64 runtime: **2/2 Blood tests passed**, DLL and generated C header built, and the native C++ host loaded the DLL and passed the ARM64 execution/CPU-state adapter smoke test (CI run [52714352584](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714352584)).
 - Clang 17 `-Wall -Wextra -Wpedantic -Werror`: core runtime library, `apk-run`, framework-service tests and runtime integration tests built; the two focused framework/runtime integration tests passed. A full aggregate Clang build exceeded the session build timeout before all legacy test executables completed.
 - Native MSVC/Windows SDK build and Windows device tests: **not run/observed in this session**. The Windows-only Win32, ANGLE, XAudio2 and WASAPI translation units still require the Windows CI build to validate them.
 
