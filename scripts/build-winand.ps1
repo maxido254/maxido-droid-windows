@@ -348,6 +348,33 @@ $artTestsText = $artTestsText.Replace($oldSessionCall, $newSessionCall)
 # identifies the function that did not complete.
 $bionicTest = Join-Path $sourceDir "winandsys\libbionic-win\tests\libc\pthread.cpp"
 $bionicTestText = [System.IO.File]::ReadAllText($bionicTest)
+# WUGE lease_entry establishes a nested thread-local lease stack. Release
+# those nested entries in reverse order; an out-of-order release is rejected
+# by design and leaves the outer lease live until its owner releases it.
+$oldTailLeaseRelease = @"
+    winand_guest_jit_release(&prefix_lease);
+    winand_guest_jit_release(&tail_lease);
+"@
+$newTailLeaseRelease = @"
+    winand_guest_jit_release(&tail_lease);
+    winand_guest_jit_release(&prefix_lease);
+"@
+if (-not $bionicTestText.Contains($oldTailLeaseRelease)) {
+    throw "Pinned WUGE mremap lease release order was not found."
+}
+$bionicTestText = $bionicTestText.Replace($oldTailLeaseRelease, $newTailLeaseRelease)
+$oldAliasLeaseRelease = @"
+    winand_guest_jit_release(&first_lease);
+    winand_guest_jit_release(&second_lease);
+"@
+$newAliasLeaseRelease = @"
+    winand_guest_jit_release(&second_lease);
+    winand_guest_jit_release(&first_lease);
+"@
+if (-not $bionicTestText.Contains($oldAliasLeaseRelease)) {
+    throw "Pinned WUGE alias lease release order was not found."
+}
+$bionicTestText = $bionicTestText.Replace($oldAliasLeaseRelease, $newAliasLeaseRelease)
 $wugeTraceFunctions = @(
     "wuge_gate_rejects_entry_after_retirement",
     "wuge_fixed_mapping_transition_advances_generation",
