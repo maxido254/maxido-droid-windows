@@ -134,6 +134,33 @@ int main() {
             extended_reference_memory == extended_memory,
             "Blood and C++ extended instruction states or guest memory diverged");
 
+    std::vector<std::uint8_t> flags_memory(64, 0);
+    put32(flags_memory, 0, 0xB1000402u); // ADDS X2, X0, #1
+    put32(flags_memory, 4, 0xF1000443u); // SUBS X3, X2, #1
+    put32(flags_memory, 8, 0xD4000001u); // SVC
+    atl::arm64::CpuState flags_cpu{};
+    flags_cpu.pc = base;
+    flags_cpu.x[0] = UINT64_MAX;
+    const auto flags_result = backend.run(flags_cpu, flags_memory, base, 16);
+    require(flags_result.halted && flags_result.instructions == 3,
+            "Blood flag-setting arithmetic sequence did not halt");
+    std::vector<std::uint8_t> flags_reference_memory(64, 0);
+    put32(flags_reference_memory, 0, 0xB1000402u);
+    put32(flags_reference_memory, 4, 0xF1000443u);
+    put32(flags_reference_memory, 8, 0xD4000001u);
+    atl::arm64::Interpreter flags_reference(base, flags_reference_memory);
+    flags_reference.state().x[0] = UINT64_MAX;
+    const auto flags_reference_result = flags_reference.run(16);
+    require(flags_reference_result.halted &&
+            flags_reference_result.instructions == flags_result.instructions &&
+            flags_reference.state().x[2] == flags_cpu.x[2] &&
+            flags_reference.state().x[3] == flags_cpu.x[3] &&
+            flags_reference.state().n == flags_cpu.n &&
+            flags_reference.state().z == flags_cpu.z &&
+            flags_reference.state().c == flags_cpu.c &&
+            flags_reference.state().v == flags_cpu.v,
+            "Blood and C++ NZCV arithmetic semantics diverged");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
