@@ -119,10 +119,11 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 - The C++ interpreter remains the reference path. The Blood backend is not yet
   selected by `apk-run` or connected to ELF native-library execution.
 - CI is configured to build the Blood DLL, compile the native loader and execute
-  a Windows C ABI smoke test. The first successful Blood package run compiled the
-  DLL and passed both Blood tests; the native host smoke was then blocked by a
-  deprecated CRT environment lookup, which has been replaced with `_dupenv_s`.
-  The corrected host smoke is awaiting a fresh completed CI result.
+  a Windows C ABI smoke test. Windows CI run
+  [52714352584](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714352584)
+  completed successfully: Blood 0.0.26 ran 2/2 package tests, built the DLL and
+  generated header, and the C++ host loaded the DLL and passed the ARM64 execution
+  smoke test. The host adapter also passed its `CpuState` conversion checks.
 
 This is a real Blood implementation milestone, not a claim that the Android
 translation layer or APK execution is complete.
