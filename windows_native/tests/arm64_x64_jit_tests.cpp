@@ -42,7 +42,7 @@ int main() {
             "JIT state differs from reference interpreter");
 #ifdef _WIN32
     require(jit.compiled_blocks() > 0, "Windows x64 did not compile a native block");
-    require(jit.translated_instructions() >= 3, "Windows x64 translated no useful instructions");
+    require(jit.translated_instructions() >= 5, "Windows x64 translated no useful instructions");
 #endif
 
     std::vector<std::uint8_t> branch_memory(64, 0);
