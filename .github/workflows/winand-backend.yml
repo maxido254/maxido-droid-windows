@@ -57,19 +57,36 @@ jobs:
           }
           # Match the upstream Debug CTest baseline and exclude only its two documented blockers:
           # broker control-section creation and Android 17 WindowSession reply layout.
-          ctest --test-dir $build --output-on-failure -E 'winand\.service_lifecycle|winandsys\.binder_services'
+          ctest --test-dir $build --output-on-failure -E 'winand\.service_lifecycle|winandsys\.binder_services' *>&1 | Tee-Object "$env:RUNNER_TEMP/first-pass.log"
           if ($LASTEXITCODE -ne 0) {
             $testExitCode = $LASTEXITCODE
             ctest --test-dir $build --rerun-failed -V *>&1 | Tee-Object "$env:RUNNER_TEMP/failed-tests.log"
             throw "WinAnd CTest checks failed with exit code $testExitCode."
           }
 
+      - name: Find the line where the cw32 test crashes
+        if: failure()
+        shell: pwsh
+        run: |
+          $cw32 = Join-Path $env:RUNNER_TEMP 'winand-backend\_deps\WinAnd\cw32'
+          if (-not (Test-Path "$cw32\tests\private-object.cpp")) { exit 0 }
+          Set-Location $env:RUNNER_TEMP
+          cl /nologo /std:c++latest /EHsc /Zi /Od /MDd /fsanitize=address /I "$cw32\include" "$cw32\tests\private-object.cpp" /Fe:cw32_asan.exe *>&1 | Tee-Object cw32-asan.log
+          if (Test-Path .\cw32_asan.exe) {
+            .\cw32_asan.exe *>&1 | Tee-Object -Append cw32-asan.log
+            "exit code $LASTEXITCODE" | Tee-Object -Append cw32-asan.log
+          }
+          exit 0
+
       - name: Save failed test details
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: failed-tests
-          path: ${{ runner.temp }}/failed-tests.log
+          path: |
+            ${{ runner.temp }}/failed-tests.log
+            ${{ runner.temp }}/first-pass.log
+            ${{ runner.temp }}/cw32-asan.log
 
       - name: Verify WinAnd CLI and package stub
         shell: pwsh
