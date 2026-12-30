@@ -1,4 +1,5 @@
 #include "atl/blood_translation_backend.h"
+#include "atl/arm64_x64_jit.h"
 #include "atl/elf_loader.h"
 
 #include <cstdint>
@@ -31,7 +32,8 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
 int main(int argc, char** argv) {
   if (argc < 3 || argc > 4) {
     std::cerr << "Usage: arm64-elf-run <AArch64-ELF-ET_DYN> <atl_blood_runtime.dll> [instruction-budget]\n"
-              << "Runs a mapped AArch64 ELF entry point through the Blood backend. SVC/BRK stop at the host boundary; Android syscalls are not dispatched.\n";
+              << "Runs a mapped AArch64 ELF entry point through Blood or the native Windows x64 JIT.\n"
+              << "Use --jit as the second argument for the native x64 JIT. SVC/BRK stop at the host boundary; Android syscalls are not dispatched.\n";
     return 2;
   }
   try {
@@ -65,14 +67,23 @@ int main(int argc, char** argv) {
     const auto guest_end = image.guest_base + image.memory.size();
     if (guest_end < image.guest_base) throw std::runtime_error("guest address space overflow");
 
-    atl::blood::TranslationBackend backend;
-    backend.load(std::filesystem::path(argv[2]));
     atl::arm64::CpuState cpu{};
     cpu.pc = image.entry_point;
     cpu.sp = (guest_end - 16ULL) & ~15ULL;
 
     std::cout << "AArch64 ELF mapped: " << image.memory.size() << " bytes, entry=0x"
               << std::hex << cpu.pc << ", stack=0x" << cpu.sp << std::dec << "\n";
+    if (std::string(argv[2]) == "--jit") {
+      atl::arm64::X64Jit jit;
+      const auto result = jit.run(cpu, image.memory, image.guest_base, budget);
+      std::cout << "x64 JIT retired " << result.instructions << " instructions; halted="
+                << (result.halted ? "yes" : "no") << "; compiled blocks="
+                << jit.compiled_blocks() << "; translated instructions="
+                << jit.translated_instructions() << "; reason=" << result.stop_reason << "\n";
+      return result.halted ? 0 : 3;
+    }
+    atl::blood::TranslationBackend backend;
+    backend.load(std::filesystem::path(argv[2]));
     const auto result = backend.run(cpu, image.memory, image.guest_base, budget);
     std::cout << "Blood retired " << result.instructions << " instructions; halted="
               << (result.halted ? "yes" : "no") << "; reason=" << result.stop_reason << "\n";
