@@ -157,6 +157,30 @@ foreach ($test in @("libbionic-win.all", "libbionic-win.wuge_jit_identity")) {
 }
 [System.IO.File]::WriteAllText($bionicCMake, $bionicText, [System.Text.UTF8Encoding]::new($false))
 
+# A legacy GS/FS site list is only for segment-memory operations. Reject an
+# indirect CALL/JMP there with the dispatcher-specific error before checking
+# the segment operand, so callers cannot mistake this path for TLS rewriting.
+$elfSource = Join-Path $sourceDir "winandsys\winand_runtime\src\elf_image.cpp"
+$elfText = [System.IO.File]::ReadAllText($elfSource)
+$legacyTlsAnchor = @"
+                    const bool segment_matches = decoded.is_segment_base_instruction
+"@
+$legacyTlsReplacement = @"
+                    if (decoded.is_indirect_branch) {
+                        throw std::runtime_error(
+                            "indirect guest control flow requires generation-aware dispatch");
+                    }
+                    const bool segment_matches = decoded.is_segment_base_instruction
+"@
+if (-not $elfText.Contains($legacyTlsAnchor)) {
+    throw "Pinned ELF legacy TLS validation context was not found."
+}
+if ($elfText.Contains("indirect guest control flow requires generation-aware dispatch")) {
+    throw "Pinned ELF legacy TLS rejection patch is already present."
+}
+$elfText = $elfText.Replace($legacyTlsAnchor, $legacyTlsReplacement)
+[System.IO.File]::WriteAllText($elfSource, $elfText, [System.Text.UTF8Encoding]::new($false))
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
