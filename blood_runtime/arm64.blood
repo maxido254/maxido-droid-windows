@@ -113,12 +113,29 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let is64 = (insn >> 31u32) != 0u32
         let sub = (insn & (1u32 << 30u32)) != 0u32
         let set_flags = (insn & (1u32 << 29u32)) != 0u32
-        if set_flags { return ERR_INSTRUCTION }
         let shift = if (insn & (1u32 << 22u32)) != 0u32 { 12u32 } else { 0u32 }
         let imm = ((insn >> 10u32) & 0xFFFu32).to_u64() << shift
-        let left = reg_read(state, rn, true)
-        let result = if sub { left.wrapping_sub(imm) } else { left.wrapping_add(imm) }
-        reg_write(mut state, rd, result, is64, true)
+        let width_mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let left = reg_read(state, rn, !set_flags) & width_mask
+        let operand = imm & width_mask
+        let result = if sub { left.wrapping_sub(operand) & width_mask } else { left.wrapping_add(operand) & width_mask }
+        reg_write(mut state, rd, result, is64, !set_flags)
+        if set_flags {
+            let sign_bit = if is64 { 63u32 } else { 31u32 }
+            let negative = (result & (1u64 << sign_bit)) != 0u64
+            let zero = result == 0u64
+            let carry = if sub { left >= operand } else { result < left }
+            let overflow = if sub {
+                (((left ^ operand) & (left ^ result)) & (1u64 << sign_bit)) != 0u64
+            } else {
+                (((std.u64.MAX ^ (left ^ operand)) & (left ^ result)) & (1u64 << sign_bit)) != 0u64
+            }
+            let flags = (if negative { 0x80000000u32 } else { 0u32 })
+                | (if zero { 0x40000000u32 } else { 0u32 })
+                | (if carry { 0x20000000u32 } else { 0u32 })
+                | (if overflow { 0x10000000u32 } else { 0u32 })
+            write_u32(mut state, 264u64, flags)
+        }
     } else if (insn & 0x7F800000u32) == 0x72800000u32 || (insn & 0x7F800000u32) == 0xF2800000u32 {
         // MOVK W/X
         let is64 = (insn >> 31u32) != 0u32
@@ -325,6 +342,36 @@ test "Blood AArch64 scalar byte and word loads and stores" {
     assert memory[258u64] == 0xA5u8
     assert read_u64(state, 40u64) == 0xA5u64
     assert read_u64(state, 48u64) == 0xA5u64
+}
+
+test "Blood AArch64 ADD and SUB flag-setting semantics" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x71000000u64
+    write_u64(mut state, 0u64, std.u64.MAX)
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xB1000402u32)
+    write_u32(mut memory, 4u64, 0xF1000443u32)
+    write_u32(mut memory, 8u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 3i64
+    assert read_u64(state, 16u64) == 0u64
+    assert read_u64(state, 24u64) == std.u64.MAX
+    assert read_u32(state, 264u64) == 0xA0000000u32
+}
+
+test "Blood AArch64 32-bit ADDS reports signed overflow" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 16] = [0; 16]
+    let base = 0x72000000u64
+    write_u64(mut state, 0u64, 0x7FFFFFFFu64)
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0x31000404u32)
+    write_u32(mut memory, 4u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 4u64)
+    assert retired == 2i64
+    assert read_u64(state, 32u64) == 0x80000000u64
+    assert read_u32(state, 264u64) == 0x90000000u32
 }
 
 test "Blood AArch64 RET branches to the link register target" {
