@@ -223,3 +223,34 @@ test "Blood AArch64 rejects unsupported instructions" {
     write_u32(mut memory, 0u64, 0xFFFFFFFFu32)
     assert step(mut state, mut memory, base) == ERR_INSTRUCTION
 }
+
+test "Blood AArch64 loads and stores within bounded guest memory" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 512] = [0; 512]
+    let base = 0x30000000u64
+    write_u64(mut state, 16u64, base + 256u64)
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD2800540u32)
+    write_u32(mut memory, 4u64, 0xF9000040u32)
+    write_u32(mut memory, 8u64, 0xF9400043u32)
+    write_u32(mut memory, 12u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 4i64
+    assert read_u64(state, 24u64) == 42u64
+    assert read_u64(memory, 256u64) == 42u64
+}
+
+test "Blood AArch64 conditional branch skips the fallthrough instruction" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x40000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xB4000040u32)
+    write_u32(mut memory, 4u64, 0xD2800021u32)
+    write_u32(mut memory, 8u64, 0xD2800042u32)
+    write_u32(mut memory, 12u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 3i64
+    assert read_u64(state, 8u64) == 0u64
+    assert read_u64(state, 16u64) == 2u64
+}
