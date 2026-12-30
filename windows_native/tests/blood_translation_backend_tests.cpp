@@ -1,0 +1,63 @@
+#include "atl/blood_translation_backend.h"
+
+#include <array>
+#include <cstdlib>
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+void put32(std::vector<std::uint8_t>& bytes, std::size_t off, std::uint32_t value) {
+  for (unsigned i = 0; i < 4; ++i)
+    bytes.at(off + i) = static_cast<std::uint8_t>(value >> (i * 8));
+}
+void put64(std::vector<std::uint8_t>& bytes, std::size_t off, std::uint64_t value) {
+  for (unsigned i = 0; i < 8; ++i)
+    bytes.at(off + i) = static_cast<std::uint8_t>(value >> (i * 8));
+}
+std::uint64_t get64(const std::vector<std::uint8_t>& bytes, std::size_t off) {
+  std::uint64_t value = 0;
+  for (unsigned i = 0; i < 8; ++i)
+    value |= static_cast<std::uint64_t>(bytes.at(off + i)) << (i * 8);
+  return value;
+}
+void require(bool ok, const char* message) {
+  if (!ok) throw std::runtime_error(message);
+}
+}
+
+int main() {
+  const char* module = std::getenv("ATL_BLOOD_RUNTIME_DLL");
+  if (!module || !*module) {
+    std::cout << "Blood runtime module not configured; skipping dynamic ABI test\n";
+    return 77;
+  }
+  try {
+    atl::blood::TranslationBackend backend;
+    backend.load(module);
+    require(backend.loaded(), "Blood runtime did not load");
+    require(backend.abi_version() == atl::blood::kAbiVersion, "ABI version mismatch");
+
+    constexpr std::uint64_t base = 0x10000000ull;
+    std::vector<std::uint8_t> state(atl::blood::kGuestStateBytes, 0);
+    std::vector<std::uint8_t> memory(256, 0);
+    put64(state, 256, base);
+    put32(memory, 0, 0xD2800540u);  // MOVZ X0, #42
+    put32(memory, 4, 0x91002001u);  // ADD X1, X0, #8
+    put32(memory, 8, 0xD4000001u);  // SVC stop boundary
+
+    const auto retired = backend.run(state, memory, base, 16);
+    require(retired == 3, "Blood interpreter did not retire three instructions");
+    require(get64(state, 0) == 42, "MOVZ result mismatch");
+    require(get64(state, 8) == 50, "ADD result mismatch");
+    require(get64(state, 272) == 3, "retired instruction counter mismatch");
+    require(get64(state, 256) == base + 12, "program counter mismatch");
+    std::cout << "Blood AArch64 ABI and execution smoke test passed\n";
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}
