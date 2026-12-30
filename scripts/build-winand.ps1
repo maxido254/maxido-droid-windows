@@ -181,6 +181,24 @@ if ($elfText.Contains("indirect guest control flow requires generation-aware dis
 $elfText = $elfText.Replace($legacyTlsAnchor, $legacyTlsReplacement)
 [System.IO.File]::WriteAllText($elfSource, $elfText, [System.Text.UTF8Encoding]::new($false))
 
+# The Debug build's CLI and runtime fixture use ucrtbased.dll, whose descriptor
+# table is separate from ucrtbase.dll. Redirect the CRT matching this build.
+$appRunSource = Join-Path $sourceDir "winand\winand\src\app_run.cpp"
+$appRunText = [System.IO.File]::ReadAllText($appRunSource)
+$oldUcrtLoad = '        ucrt_ = ::LoadLibraryW(L"ucrtbase.dll");'
+$newUcrtLoad = @"
+#ifdef _DEBUG
+        ucrt_ = ::LoadLibraryW(L"ucrtbased.dll");
+#else
+        ucrt_ = ::LoadLibraryW(L"ucrtbase.dll");
+#endif
+"@
+if (-not $appRunText.Contains($oldUcrtLoad)) {
+    throw "Pinned WinAnd Universal CRT load point was not found."
+}
+$appRunText = $appRunText.Replace($oldUcrtLoad, $newUcrtLoad.TrimEnd())
+[System.IO.File]::WriteAllText($appRunSource, $appRunText, [System.Text.UTF8Encoding]::new($false))
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
