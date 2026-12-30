@@ -67,8 +67,22 @@ WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 gues
 ### ELF and ARM64 guest foundations
 
 - The ELF64 guest-image mapper bounds PT_LOAD mappings, parses dynamic metadata and applies a limited RELA subset for AArch64 and x86_64. Unsupported relocations, DT_REL and text relocations are rejected.
-- The AArch64 interpreter executes a deliberately small integer/control-flow instruction subset with bounded guest-memory accesses and an instruction budget.
-- These pieces are not a full Android linker or a production ARM64 translator. Missing pieces include complete dynamic symbol/hash handling, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind registration, full relocations, the full AArch64 ISA, SIMD/FP, atomics, exceptions and execution of native code from APKs.
+- The original C++ AArch64 interpreter remains as a reference implementation.
+- A separate Blood 0.0.26 package (`blood_runtime/`) now implements a bounded AArch64 interpreter core and exports a versioned C ABI. The Windows host can load the Blood DLL, validate its ABI, and adapt the Blood wire-state to the existing `atl::arm64::CpuState` interface.
+- The current Blood instruction subset is MOVZ, ADD/SUB immediate without flag updates, B/BL, CBZ/CBNZ, 64-bit unsigned-offset LDR/STR, NOP and an SVC stop boundary. It is not yet a full ARM64-to-x64 JIT and does not dispatch Linux/Android syscalls.
+- These pieces are not a full Android linker or production ARM64 translator. Missing pieces include complete dynamic symbol/hash handling, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind registration, full relocations, the full AArch64 ISA, SIMD/FP, atomics, exceptions and execution of native code from APKs.
+
+### Blood translation runtime
+
+The first Blood-backed ARM64 execution module is built separately from the host:
+
+```powershell
+.\scripts\build-blood-runtime.ps1 -BloodExe C:\path\to\blood.exe
+```
+
+The script runs the Blood package tests, builds `atl_blood_runtime.dll` and its generated C header, then compiles and runs a native Windows host smoke test against the DLL. Blood 0.0.26 is pinned in CI by SHA-256. Windows x64 support in Blood 0.x is experimental.
+
+The DLL is not automatically used to launch APKs yet. It is an independently loadable ARM64 execution backend that is being integrated and differentially tested against the reference interpreter. It currently stops at SVC; no Android syscall, Bionic, JNI, ART or framework path is provided by this module.
 
 ### Binder-style services
 
