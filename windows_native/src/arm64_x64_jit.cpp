@@ -256,7 +256,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       const auto rel = static_cast<std::int32_t>(taken - (branch_patch + 4));
       std::memcpy(code.data() + branch_patch, &rel, sizeof(rel));
       write_pc(code, target);
-      code.push_back(0xB8); put32(code, count); code.push_back(0xC3);
+      code.push_back(0xB8); put32(code, count + 1); code.push_back(0xC3);
       ++count; terminal = true; current = target; break;
     }
     if ((insn & 0xFFE0001Fu) == 0xD4000001u ||
@@ -264,7 +264,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       write_pc(code, next);
       mov_rax_imm64(code, 1); // bool halted = true
       code.insert(code.end(), {0x88, 0x81}); put32(code, offsetof(CpuState, halted));
-      code.push_back(0xB8); put32(code, 1); code.push_back(0xC3);
+      code.push_back(0xB8); put32(code, count + 1); code.push_back(0xC3);
       ++count; terminal = true; current = next; break;
     }
     break; // interpreter fallback begins at this instruction
