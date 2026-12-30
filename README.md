@@ -109,7 +109,7 @@ The DLL is not automatically used to launch APKs yet. It is an independently loa
 - GCC CTest: **15/15 passed**.
 - Python `unittest discover`: **16 passed**.
 - Existing experimental DEX interpreter regression samples: **5 passed**.
-- Blood 0.0.26 Windows x64 runtime: **4/4 Blood tests passed**, DLL and generated C header built, and the native C++ host loaded the DLL, passed CPU-state adapter checks, and matched the C++ reference interpreter on the differential smoke case (CI run [52714907317](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714907317)).
+- Blood 0.0.26 Windows x64 runtime: **4/4 Blood tests passed**, DLL and generated C header built, and the native C++ host loaded the DLL, passed CPU-state adapter checks, and matched the C++ reference interpreter on the differential smoke case (CI run [52715124976](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714907317)).
 - Clang 17 `-Wall -Wextra -Wpedantic -Werror`: core runtime library, `apk-run`, framework-service tests and runtime integration tests built; the two focused framework/runtime integration tests passed. A full aggregate Clang build exceeded the session build timeout before all legacy test executables completed.
 - Native Windows x64 MSVC/Windows SDK build: **passed** (all host tools, runtime foundations, Win32 platform code and test executables compiled). Windows CTest: **17/17 tests passed, 1 intentionally skipped**; the skipped Blood loader test is exercised with the actual DLL by the dedicated Blood workflow. Physical GPU/audio-device and broad Android graphics-driver compatibility remain unverified (CI run [52714734685](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714734685)).
 
