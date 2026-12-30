@@ -69,7 +69,7 @@ WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 gues
 - The ELF64 guest-image mapper bounds PT_LOAD mappings, parses dynamic metadata and applies a limited RELA subset for AArch64 and x86_64. Unsupported relocations, DT_REL and text relocations are rejected.
 - The original C++ AArch64 interpreter remains as a reference implementation.
 - A separate Blood 0.0.26 package (`blood_runtime/`) now implements a bounded AArch64 interpreter core and exports a versioned C ABI. The Windows host can load the Blood DLL, validate its ABI, and adapt the Blood wire-state to the existing `atl::arm64::CpuState` interface.
-- The current Blood instruction subset is MOVZ, ADD/SUB immediate without flag updates, B/BL, CBZ/CBNZ, 64-bit unsigned-offset LDR/STR, NOP and an SVC stop boundary. It is not yet a full ARM64-to-x64 JIT and does not dispatch Linux/Android syscalls.
+- The current Blood instruction subset is MOVZ/MOVK, ADD/SUB immediate without flag updates, B/BL, BR/RET, CBZ/CBNZ, ADR/ADRP, unsigned-offset byte/halfword/word/doubleword LDR/STR, NOP and SVC/BRK stop boundaries. It is not yet a full ARM64-to-x64 JIT and does not dispatch Linux/Android syscalls.
 - These pieces are not a full Android linker or production ARM64 translator. Missing pieces include complete dynamic symbol/hash handling, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind registration, full relocations, the full AArch64 ISA, SIMD/FP, atomics, exceptions and execution of native code from APKs.
 
 ### Blood translation runtime
