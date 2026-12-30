@@ -245,14 +245,14 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       code.insert(code.end(), {0x0F, static_cast<std::uint8_t>(nonzero ? 0x85 : 0x84)});
       const auto branch_patch = code.size(); put32(code, 0);
       write_pc(code, next);
-      code.push_back(0xB8); put32(code, 1); code.push_back(0xC3);
+      code.push_back(0xB8); put32(code, count + 1); code.push_back(0xC3);
       const auto target = static_cast<std::uint64_t>(
           static_cast<std::int64_t>(current) + sign_extend((insn >> 5) & 0x7ffffu, 19) * 4);
       const auto taken = code.size();
       const auto rel = static_cast<std::int32_t>(taken - (branch_patch + 4));
       std::memcpy(code.data() + branch_patch, &rel, sizeof(rel));
       write_pc(code, target);
-      code.push_back(0xB8); put32(code, 1); code.push_back(0xC3);
+      code.push_back(0xB8); put32(code, count); code.push_back(0xC3);
       ++count; terminal = true; current = target; break;
     }
     if ((insn & 0xFFE0001Fu) == 0xD4000001u ||
