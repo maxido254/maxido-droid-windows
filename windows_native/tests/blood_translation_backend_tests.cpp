@@ -29,8 +29,20 @@ void require(bool ok, const char* message) {
 }
 
 int main() {
-  const char* module = std::getenv("ATL_BLOOD_RUNTIME_DLL");
-  if (!module || !*module) {
+  std::string module;
+#ifdef _WIN32
+  char* environment_value = nullptr;
+  std::size_t environment_size = 0;
+  if (_dupenv_s(&environment_value, &environment_size, "ATL_BLOOD_RUNTIME_DLL") == 0 &&
+      environment_value != nullptr) {
+    module = environment_value;
+    std::free(environment_value);
+  }
+#else
+  const char* environment_value = std::getenv("ATL_BLOOD_RUNTIME_DLL");
+  if (environment_value != nullptr) module = environment_value;
+#endif
+  if (module.empty()) {
     std::cout << "Blood runtime module not configured; skipping dynamic ABI test\n";
     return 77;
   }
