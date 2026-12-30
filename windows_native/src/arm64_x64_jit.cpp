@@ -183,7 +183,8 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
         else if (is64) { code.insert(code.end(), {0x48, 0x8B, 0x91}); put32(code, static_cast<std::uint32_t>(state_offset(rm, false))); }
         else { code.insert(code.end(), {0x8B, 0x91}); put32(code, static_cast<std::uint32_t>(state_offset(rm, false))); }
         if (amount != 0u) {
-          code.insert(code.end(), {0xC1, static_cast<std::uint8_t>(0xC2u | (shift == 0u ? 0x20u : shift == 1u ? 0x28u : 0x38u)), static_cast<std::uint8_t>(amount)});
+          if (is64) code.push_back(0x48);
+          code.insert(code.end(), {0xC1, static_cast<std::uint8_t>(0xE2u | (shift == 0u ? 0x00u : shift == 1u ? 0x08u : 0x18u)), static_cast<std::uint8_t>(amount)});
         }
         if (is64) code.insert(code.end(), {0x48, static_cast<std::uint8_t>((insn & (1u << 30)) ? 0x29 : 0x01), 0xD0});
         else code.insert(code.end(), {static_cast<std::uint8_t>((insn & (1u << 30)) ? 0x29 : 0x01), 0xD0});
@@ -204,7 +205,10 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
         if (rm == 31) code.insert(code.end(), {0x31, 0xD2});
         else if (is64) { code.insert(code.end(), {0x48, 0x8B, 0x91}); put32(code, static_cast<std::uint32_t>(state_offset(rm, false))); }
         else { code.insert(code.end(), {0x8B, 0x91}); put32(code, static_cast<std::uint32_t>(state_offset(rm, false))); }
-        if (amount != 0u) code.insert(code.end(), {0xC1, static_cast<std::uint8_t>(shift == 0u ? 0xE2 : shift == 1u ? 0xEA : 0xFA), static_cast<std::uint8_t>(amount)});
+        if (amount != 0u) {
+          if (is64) code.push_back(0x48);
+          code.insert(code.end(), {0xC1, static_cast<std::uint8_t>(shift == 0u ? 0xE2u : shift == 1u ? 0xEAu : 0xFAu), static_cast<std::uint8_t>(amount)});
+        }
         if (is64) code.insert(code.end(), {0x48, static_cast<std::uint8_t>(opc == 0u ? 0x21 : opc == 1u ? 0x09 : 0x31), 0xD0});
         else code.insert(code.end(), {static_cast<std::uint8_t>(opc == 0u ? 0x21 : opc == 1u ? 0x09 : 0x31), 0xD0});
         if (rd != 31) store_rax(code, state_offset(rd, false));
