@@ -46,3 +46,6 @@ buffers for CPU state and guest memory.
 
 Blood is pre-alpha. Keep the compiler version pinned and run the ABI proof suite
 when upgrading it.
+
+
+The native x64 JIT now includes native shifted-register ADD/SUB and AND/ORR/EOR operations, with 32-bit and 64-bit operand shifts (LSL, LSR and ASR) and differential regression coverage. Flag-setting arithmetic and logical instructions remain interpreter fallback.
