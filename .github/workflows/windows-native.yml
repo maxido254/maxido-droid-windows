@@ -62,5 +62,6 @@ jobs:
             build/windows-native/Release/elf-inspect.exe
             build/windows-native/Release/apk-native-audit.exe
             build/windows-native/Release/apk-native-install.exe
+            build/windows-native/Release/arm64-elf-run.exe
 
             build/windows-native/Release/libz.dll
