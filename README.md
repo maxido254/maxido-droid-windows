@@ -85,7 +85,7 @@ The script runs the Blood package tests, builds `atl_blood_runtime.dll` and its 
 The DLL is not automatically used by `apk-run` to launch APKs. A separate `arm64-elf-run` diagnostic now maps an AArch64 ET_DYN image with the existing ELF loader, initializes a bounded guest stack, and executes its entry point through Blood:
 
 ```powershell
-.\\build\\windows-native\\Release\\arm64-elf-run.exe .\\libguest.so .\\build\\blood-runtime\\atl_blood_runtime.dll 1000000
+.\build\windows-native\Release\arm64-elf-run.exe .\libguest.so .\build\blood-runtime\atl_blood_runtime.dll 1000000
 ```
 
 This path rejects non-AArch64 images, missing entry points and unresolved dynamic symbols. SVC/BRK stop at the host boundary; Android syscall dispatch, Bionic, JNI, ART and Android framework services are not supplied. Shared libraries without an executable entry point still require a real Android linker/JNI loader.
@@ -115,9 +115,9 @@ This path rejects non-AArch64 images, missing entry points and unresolved dynami
 - GCC CTest: **15/15 passed**.
 - Python `unittest discover`: **16 passed**.
 - Existing experimental DEX interpreter regression samples: **5 passed**.
-- Blood 0.0.26 Windows x64 runtime: **4/4 Blood tests passed**, DLL and generated C header built, and the native C++ host loaded the DLL, passed CPU-state adapter checks, and matched the C++ reference interpreter on the differential smoke case (CI run [52715124976](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714907317)).
+- Blood 0.0.26 Windows x64 runtime: **7/7 Blood tests passed**, DLL and generated C header built, and the native C++ host loaded the DLL and matched the C++ reference interpreter on the expanded differential instruction sequence. The same workflow compiled `arm64-elf-run` and successfully executed a synthetic AArch64 ET_DYN image through the Blood DLL (3 instructions, SVC host boundary): [run 52716453944](https://github.com/maxido254/maxido-droid-windows/actions/runs/52716453944).
 - Clang 17 `-Wall -Wextra -Wpedantic -Werror`: core runtime library, `apk-run`, framework-service tests and runtime integration tests built; the two focused framework/runtime integration tests passed. A full aggregate Clang build exceeded the session build timeout before all legacy test executables completed.
-- Native Windows x64 MSVC/Windows SDK build: **passed** (all host tools, runtime foundations, Win32 platform code and test executables compiled). Windows CTest: **17/17 tests passed, 1 intentionally skipped**; the skipped Blood loader test is exercised with the actual DLL by the dedicated Blood workflow. Physical GPU/audio-device and broad Android graphics-driver compatibility remain unverified (CI run [52714734685](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714734685)).
+- Native Windows x64 MSVC/Windows SDK build: **passed** (all host tools, runtime foundations, Win32 platform code and test executables compiled). Windows CTest: **17/17 tests passed, 1 intentionally skipped**; the skipped Blood loader test is exercised with the actual DLL by the dedicated Blood workflow. Physical GPU/audio-device and broad Android graphics-driver compatibility remain unverified (CI run [52715960922](https://github.com/maxido254/maxido-droid-windows/actions/runs/52715960922)).
 
 ## What is still required for real APK execution
 
