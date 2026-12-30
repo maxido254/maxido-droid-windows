@@ -82,7 +82,7 @@ void Interpreter::step() {
     std::uint64_t value = (reg(rd) & ~mask) | (static_cast<std::uint64_t>((insn >> 5) & 0xffffU) << shift);
     if (!is64) value = static_cast<std::uint32_t>(value);
     set_reg(rd, value);
-  } else if (matches(insn, 0x7F000000U, 0x11000000U)) { // ADD/SUB immediate W/X
+  } else if (matches(insn, 0x1F000000U, 0x11000000U)) { // ADD/SUB immediate W/X
     const bool is64 = (insn >> 31) != 0;
     const bool sub = (insn & (1U << 30)) != 0;
     const bool set_flags = (insn & (1U << 29)) != 0;
