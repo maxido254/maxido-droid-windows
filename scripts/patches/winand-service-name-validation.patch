@@ -1,0 +1,9 @@
+diff --git a/winand/src/internal/service.cpp b/winand/src/internal/service.cpp
+--- a/winand/src/internal/service.cpp
++++ b/winand/src/internal/service.cpp
+@@ -89,8 +89,8 @@ int ServiceAction(const std::string& action, const fs::path& selected, const std
+                   Output& output) {
+-    const auto runtime = winand::cli::Select(PathText(selected));
+     const auto key = ipc::NormalizeServiceName(utf16(input_name));
++    const auto runtime = winand::cli::Select(PathText(selected));
+     auto entries = ipc::ReadServices(runtime.root);

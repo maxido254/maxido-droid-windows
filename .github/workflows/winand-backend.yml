@@ -1,0 +1,112 @@
+name: Optional WinAnd x64 Debug source build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integrate/winand-optional-backend
+    paths:
+      - 'scripts/**'
+      - 'docs/WINAND_BACKEND.md'
+      - 'PORTING_STATUS.md'
+      - 'README.md'
+      - '.github/workflows/winand-backend.yml'
+
+jobs:
+  source-build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Verify native Windows x64 build tools
+        shell: pwsh
+        run: |
+          foreach ($name in @('git', 'cmake', 'ninja')) {
+            if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
+              throw "Required source-build tool is unavailable: $name"
+            }
+          }
+          cmake --version
+          ninja --version
+
+      - name: Build pinned WinAnd x64 Debug source without downloading Android images
+        shell: pwsh
+        run: |
+          .\scripts\build-winand.ps1 -BuildRoot "$env:RUNNER_TEMP\winand-backend"
+
+      - name: Run core CTest suite except two documented upstream blockers
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
+          # Keep runtime test-time tool discovery on the exact LLVM release used to build fixtures.
+          $llvmBin = Join-Path $env:RUNNER_TEMP 'winand-backend\_tools\llvm-21.1.8\bin'
+          if (-not (Test-Path (Join-Path $llvmBin 'llvm-objdump.exe') -PathType Leaf)) {
+            throw "Pinned LLVM 21.1.8 llvm-objdump was not staged."
+          }
+          $env:PATH = "$llvmBin;$env:PATH"
+          $objdumpVersionOutput = & (Join-Path $llvmBin 'llvm-objdump.exe') --version
+          $objdumpExitCode = $LASTEXITCODE
+          $objdumpVersion = $objdumpVersionOutput -join ' '
+          if ($objdumpExitCode -ne 0 -or $objdumpVersion -notmatch '21\.1\.8') {
+            throw "Expected pinned llvm-objdump 21.1.8, found: $objdumpVersion"
+          }
+          # Match the upstream Debug CTest baseline and exclude only its two documented blockers:
+          # broker control-section creation and Android 17 WindowSession reply layout.
+          ctest --test-dir $build --output-on-failure -E 'winand\.service_lifecycle|winandsys\.binder_services' *>&1 | Tee-Object "$env:RUNNER_TEMP/first-pass.log"
+          if ($LASTEXITCODE -ne 0) {
+            $testExitCode = $LASTEXITCODE
+            ctest --test-dir $build --rerun-failed -V *>&1 | Tee-Object "$env:RUNNER_TEMP/failed-tests.log"
+            throw "WinAnd CTest checks failed with exit code $testExitCode."
+          }
+
+      - name: Find the line where the cw32 test crashes
+        if: failure()
+        shell: pwsh
+        run: |
+          $cw32 = Join-Path $env:RUNNER_TEMP 'winand-backend\_deps\WinAnd\cw32'
+          if (-not (Test-Path "$cw32\tests\private-object.cpp")) { exit 0 }
+          Set-Location $env:RUNNER_TEMP
+          cl /nologo /std:c++latest /EHsc /Zi /Od /MDd /fsanitize=address /I "$cw32\include" "$cw32\tests\private-object.cpp" /Fe:cw32_asan.exe *>&1 | Tee-Object cw32-asan.log
+          if (Test-Path .\cw32_asan.exe) {
+            .\cw32_asan.exe *>&1 | Tee-Object -Append cw32-asan.log
+            "exit code $LASTEXITCODE" | Tee-Object -Append cw32-asan.log
+          }
+          exit 0
+
+      - name: Save failed test details
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-tests
+          path: |
+            ${{ runner.temp }}/failed-tests.log
+            ${{ runner.temp }}/first-pass.log
+            ${{ runner.temp }}/cw32-asan.log
+
+      - name: Verify WinAnd CLI and package stub
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
+          $required = @(
+            (Join-Path $root 'winand\bin\winand.exe'),
+            (Join-Path $root 'winand\bin\winand_stub.exe'),
+            (Join-Path $root 'winandsys\bin\winandsys.exe')
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file -PathType Leaf)) {
+              throw "Expected backend executable was not built: $file"
+            }
+          }
+          & (Join-Path $root 'winand\bin\winand.exe') --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "WinAnd CLI help smoke test failed with exit code $LASTEXITCODE."
+          }
+          & (Join-Path $root 'winand\bin\winand.exe') app run --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "WinAnd app run help smoke test failed with exit code $LASTEXITCODE."
+          }

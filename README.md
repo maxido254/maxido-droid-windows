@@ -2,7 +2,7 @@
 
 **Host target:** Windows 10/11 x64, native Win32 process, Visual Studio 2022/MSVC, Windows SDK and CMake. WSL, Wine and a Linux host are not part of the target design.
 
-This repository now contains a Windows host, APK package tooling, a versioned ART bridge contract, and experimental runtime foundations. It does **not** contain an ART implementation DLL and cannot yet execute arbitrary Android APKs.
+This repository contains a Windows host, APK package tooling, a versioned ART bridge contract, and experimental runtime foundations. The original host path does **not** contain an ART implementation DLL and cannot execute Android APKs by itself. A separate, optional x86-64 WinAnd backend is documented below; that backend has its own incomplete Android runtime and launch path.
 
 ## Build on Windows
 
@@ -23,6 +23,28 @@ ctest --test-dir build/windows-native -C Release --output-on-failure
 ```
 
 The vcpkg manifest installs zlib. **Keep `libz.dll` in the same directory as the downloaded `.exe` files**; the Windows release artifact includes it and the CI job fails if it is missing. Do not copy the executables alone. Winsock, D3D11, DXGI, XAudio2, WASAPI and COM use Windows SDK/system libraries. For the ANGLE adapter, deploy compatible `libEGL.dll` and `libGLESv2.dll` beside the host. Vulkan symbol dispatch requires the system Vulkan loader (`vulkan-1.dll`) and an installed Vulkan runtime/driver. Those optional graphics binaries are not bundled in this source archive.
+
+## Optional x64 WinAnd backend
+
+For a separate Android x86-64 runtime with real ART/framework integration, this repository now provides an optional, pinned WinAnd backend. It builds in its own directory and does not replace or disrupt the existing APK inspector and experimental host tools.
+
+From an x64 Windows Developer PowerShell, install Git, CMake 3.24+, Ninja, Visual Studio C++ tools, and the Windows SDK. The helper fetches checksum-verified LLVM 21.1.8 binaries and their license notices, then uses that same toolchain for compilation and ELF fixtures. Then run:
+
+```powershell
+# Build and test the WinAnd/WinAndSys Windows x64 Debug source (no Android image download).
+.\scripts\build-winand.ps1
+
+# Build optimized Release binaries when needed.
+.\scripts\build-winand.ps1 -Configuration Release
+
+# Optionally attempt Android system-image staging (currently blocked upstream).
+.\scripts\build-winand.ps1 -StageAndroidRuntime
+
+# Run an APK only after system staging has completed successfully:
+.\scripts\run-winand.ps1 -ApkPath "C:\path\to\app.apk"
+```
+
+WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 guest code. The first candidate APK, `com.kenyahistory.library`, contains six DEX files and no APK-native libraries, making it a useful x86-64 test target. Important: the pinned upstream revision currently documents an unresolved AOSP preparation failure at `callq *%gs:0x1d8` in `libart.so`; the source-only build does not produce a runnable Android system. The last completed 51-test core run used LLVM 20.1.8 and passed 44 tests while 7 failed; CI is being corrected to use WinAnd's pinned LLVM 21.1.8 before retesting. The build passing does not make the backend runtime tests pass. Even after the upstream ART preparation blocker is resolved, WinAnd's documented Android window/input, Binder, graphics and ART compiled-code/JIT limitations still apply. See [the backend guide](docs/WINAND_BACKEND.md) for details.
 
 ## Tools
 
