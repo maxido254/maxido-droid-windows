@@ -106,5 +106,14 @@ if (-not $SkipHostSmoke) {
         throw "Blood-backed AArch64 ELF runner did not execute the fixture as expected: $elfText"
     }
     Write-Host $elfText
+    $jitOutput = & $elfRunner $fixturePath --jit 16 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Windows x64 JIT ELF smoke test failed: $jitOutput" }
+    $jitText = ($jitOutput | Out-String)
+    if ($jitText -notmatch "x64 JIT retired 3 instructions" -or
+        $jitText -notmatch "halted=yes" -or
+        $jitText -notmatch "translated instructions=3") {
+        throw "Windows x64 JIT did not execute the fixture natively: $jitText"
+    }
+    Write-Host $jitText
 }
 Write-Host "Blood runtime build completed: $dll"
