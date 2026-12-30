@@ -31,7 +31,7 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
 
 int main(int argc, char** argv) {
   if (argc < 3 || argc > 4) {
-    std::cerr << "Usage: arm64-elf-run <AArch64-ELF-ET_DYN> <atl_blood_runtime.dll> [instruction-budget]\n"
+    std::cerr << "Usage: arm64-elf-run <AArch64-ELF-ET_DYN> (<atl_blood_runtime.dll>|--jit) [instruction-budget]\n"
               << "Runs a mapped AArch64 ELF entry point through Blood or the native Windows x64 JIT.\n"
               << "Use --jit as the second argument for the native x64 JIT. SVC/BRK stop at the host boundary; Android syscalls are not dispatched.\n";
     return 2;
