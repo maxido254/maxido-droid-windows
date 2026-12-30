@@ -70,6 +70,24 @@ int main() {
             integer_actual_state.x[7] == 10,
             "shifted-register arithmetic/logical known-answer values are incorrect");
 
+    std::vector<std::uint8_t> wide_shift_memory(64, 0);
+    put32(wide_shift_memory, 0, 0xD2E00021u); // MOVZ X1, #1, LSL #48
+    put32(wide_shift_memory, 4, 0x8B4107E3u); // ADD X3, XZR, X1, LSR #1
+    put32(wide_shift_memory, 8, 0xAA4107E4u); // ORR X4, XZR, X1, LSR #1
+    put32(wide_shift_memory, 12, 0xD4000001u); // SVC
+    auto wide_reference_memory = wide_shift_memory;
+    Interpreter wide_reference(base, wide_reference_memory);
+    const auto wide_expected = wide_reference.run(8);
+    CpuState wide_actual_state{};
+    wide_actual_state.pc = base;
+    const auto wide_actual = jit.run(wide_actual_state, wide_shift_memory, base, 8);
+    require(wide_actual.halted && wide_expected.halted, "64-bit shift JIT/reference did not halt");
+    require(wide_actual_state.x[3] == 0x0000800000000000ull &&
+            wide_actual_state.x[4] == 0x0000800000000000ull &&
+            wide_actual_state.x[3] == wide_reference.state().x[3] &&
+            wide_actual_state.x[4] == wide_reference.state().x[4],
+            "64-bit shifted operands were truncated");
+
     std::vector<std::uint8_t> branch_memory(64, 0);
     put32(branch_memory, 0, 0xB4000040u); // CBZ X0, +8
     put32(branch_memory, 4, 0xD2800021u); // MOVZ X1, #1 (skipped)
