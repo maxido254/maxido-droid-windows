@@ -123,8 +123,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
     if (insn == 0xD503201Fu) { // NOP
       ++count; current = next; continue;
     }
-    if ((insn & 0x7F800000u) == 0x52800000u ||
-        (insn & 0x7F800000u) == 0xD2800000u) { // MOVZ
+    if ((insn & 0x7F800000u) == 0x52800000u) { // MOVZ
       const unsigned shift = ((insn >> 21) & 3u) * 16u;
       const std::uint64_t imm = static_cast<std::uint64_t>((insn >> 5) & 0xffffu) << shift;
       if (rd != 31) {
@@ -133,8 +132,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       }
       ++count; current = next; continue;
     }
-    if ((insn & 0x7F800000u) == 0x72800000u ||
-        (insn & 0x7F800000u) == 0xF2800000u) { // MOVK
+    if ((insn & 0x7F800000u) == 0x72800000u) { // MOVK
       const unsigned shift = ((insn >> 21) & 3u) * 16u;
       if (!is64 && shift >= 32) break;
       if (rd != 31) {
