@@ -160,7 +160,7 @@ arm64::RunResult TranslationBackend::run(arm64::CpuState& cpu,
   cpu.z = (flags & 0x40000000u) != 0;
   cpu.c = (flags & 0x20000000u) != 0;
   cpu.v = (flags & 0x10000000u) != 0;
-  cpu.halted = read64(268) != 0;
+  cpu.halted = wire[268] != 0;
   cpu.instructions_executed = read64(272);
   return arm64::RunResult{static_cast<std::uint64_t>(retired), cpu.halted,
                           cpu.halted ? "SVC host syscall boundary" : "execution complete"};
