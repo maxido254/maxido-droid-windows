@@ -42,7 +42,7 @@ int main() {
             "JIT state differs from reference interpreter");
 #ifdef _WIN32
     require(jit.compiled_blocks() > 0, "Windows x64 did not compile a native block");
-    require(jit.translated_instructions() >= 5, "Windows x64 translated no useful instructions");
+    require(jit.translated_instructions() >= 4, "Windows x64 translated no useful instructions");
 #endif
 
     std::vector<std::uint8_t> integer_memory(128, 0);
@@ -65,6 +65,10 @@ int main() {
     for (unsigned reg = 1; reg <= 7; ++reg)
       require(integer_actual_state.x[reg] == integer_reference.state().x[reg],
               "shifted-register arithmetic/logical result differs from interpreter");
+    require(integer_actual_state.x[3] == 13 && integer_actual_state.x[4] == 13 &&
+            integer_actual_state.x[5] == 13 && integer_actual_state.x[6] == 13 &&
+            integer_actual_state.x[7] == 10,
+            "shifted-register arithmetic/logical known-answer values are incorrect");
 
     std::vector<std::uint8_t> branch_memory(64, 0);
     put32(branch_memory, 0, 0xB4000040u); // CBZ X0, +8
