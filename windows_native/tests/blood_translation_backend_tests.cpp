@@ -66,6 +66,20 @@ int main() {
     require(get64(state, 8) == 50, "ADD result mismatch");
     require(get64(state, 272) == 3, "retired instruction counter mismatch");
     require(get64(state, 256) == base + 12, "program counter mismatch");
+
+    std::vector<std::uint8_t> second_memory(256, 0);
+    put32(second_memory, 0, 0xD2800540u);
+    put32(second_memory, 4, 0x91002001u);
+    put32(second_memory, 8, 0xD4000001u);
+    atl::arm64::CpuState cpu{};
+    cpu.pc = base;
+    const auto cpu_result = backend.run(cpu, second_memory, base, 16);
+    require(cpu_result.halted && cpu_result.instructions == 3,
+            "Blood CpuState adapter did not halt after three instructions");
+    require(cpu.x[0] == 42 && cpu.x[1] == 50,
+            "Blood CpuState adapter register conversion mismatch");
+    require(cpu.instructions_executed == 3 && cpu.pc == base + 12,
+            "Blood CpuState adapter state conversion mismatch");
     std::cout << "Blood AArch64 ABI and execution smoke test passed\n";
     return 0;
   } catch (const std::exception& error) {
