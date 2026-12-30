@@ -55,9 +55,6 @@ void mov_rdx_imm64(std::vector<std::uint8_t>& out, std::uint64_t value) {
 void store_rax(std::vector<std::uint8_t>& out, std::size_t offset) {
   out.insert(out.end(), {0x48, 0x89, 0x81}); put32(out, static_cast<std::uint32_t>(offset));
 }
-void store_eax(std::vector<std::uint8_t>& out, std::size_t offset) {
-  out.insert(out.end(), {0x89, 0x81}); put32(out, static_cast<std::uint32_t>(offset));
-}
 void load_rax(std::vector<std::uint8_t>& out, std::size_t offset) {
   out.insert(out.end(), {0x48, 0x8B, 0x81}); put32(out, static_cast<std::uint32_t>(offset));
 }
@@ -170,9 +167,8 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       if (rd != 31) {
         if (is64) store_rax(code, state_offset(rd, false));
         else store_rax(code, state_offset(rd, false));
-      } else if (rn == 31) {
-        if (is64) store_rax(code, offsetof(CpuState, sp));
-        else store_rax(code, offsetof(CpuState, sp));
+      } else {
+        store_rax(code, offsetof(CpuState, sp));
       }
       ++count; current = next; continue;
     }
