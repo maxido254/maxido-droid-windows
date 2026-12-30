@@ -14,7 +14,8 @@ namespace atl::blood {
 namespace {
 void* open_module(const std::filesystem::path& path) {
 #ifdef _WIN32
-  return reinterpret_cast<void*>(LoadLibraryExW(path.c_str(), nullptr,\n      LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS));
+  return reinterpret_cast<void*>(LoadLibraryExW(path.c_str(), nullptr,
+      LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS));
 #else
   return dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
 #endif
