@@ -181,7 +181,7 @@ if(WIN32)
 
   foreach(target atl_apk_inspector apk-inspect apk-package atl_runtime_foundations elf-inspect apk-native-audit apk-native-install
                  apk-inspector-tests elf-inspector-tests android-services-tests input-adapter-tests
-                 apk-run art-bridge-contract-tests art-host-services-tests network-service-tests native-library-service-tests elf-loader-tests arm64-interpreter-tests binder-tests audio-service-tests framework-services-tests
+                 apk-run art-bridge-contract-tests art-host-services-tests network-service-tests native-library-service-tests elf-loader-tests arm64-interpreter-tests arm64-x64-jit-tests binder-tests audio-service-tests framework-services-tests
                  mock-art-runtime runtime-integration-tests blood-translation-backend-tests atl_windows_platform apk-runner windows-platform-tests)
     if(TARGET ${target})
       # Windows SDK headers define min/max macros unless disabled. Keep these
