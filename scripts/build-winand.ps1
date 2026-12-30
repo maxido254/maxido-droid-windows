@@ -307,31 +307,8 @@ if (-not $artTestsText.Contains($oldSessionCall)) {
 $artTestsText = $artTestsText.Replace($oldSessionCall, $newSessionCall)
 [System.IO.File]::WriteAllText($artTestsSource, $artTestsText, [System.Text.UTF8Encoding]::new($false))
 
-# Checkpoint the COM weak-reference test to identify its exact crash location.
-$privateTest = Join-Path $sourceDir "cw32\tests\private-object.cpp"
-$privateText = [System.IO.File]::ReadAllText($privateTest)
-if (-not $privateText.Contains("#include <cstdio>")) {
-    $privateText = $privateText.Replace("#include <cstdint>", "#include <cstdint>" + [Environment]::NewLine + "#include <cstdio>")
-}
-$privateIndent = [string][char]9
-$privateMarkers = @(
-    @('auto object = cw32::nt::make_weak<nt_test::ValueObject>();', 'std::fprintf(stderr, "cw32: before make_weak\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'auto object = cw32::nt::make_weak<nt_test::ValueObject>();' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after make_weak\n"); std::fflush(stderr);'),
-    @('auto weak = cw32::nt::downgrade(static_cast<nt_test::IValue*>(object.get()));', 'std::fprintf(stderr, "cw32: before downgrade\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'auto weak = cw32::nt::downgrade(static_cast<nt_test::IValue*>(object.get()));' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after downgrade\n"); std::fflush(stderr);'),
-    @('auto value = weak.lock();', 'std::fprintf(stderr, "cw32: before first lock\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'auto value = weak.lock();' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after first lock\n"); std::fflush(stderr);'),
-    @('if (!value || value->Value() != 42)', 'std::fprintf(stderr, "cw32: before value check\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'if (!value || value->Value() != 42)'),
-    @('if (!value->QueryInterface(cw32::nt::interface_key<nt_test::IIdentity>(), &identity))', 'std::fprintf(stderr, "cw32: before identity query\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'if (!value->QueryInterface(cw32::nt::interface_key<nt_test::IIdentity>(), &identity))'),
-    @('typedIdentity->Release();', 'typedIdentity->Release();' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after identity release\n"); std::fflush(stderr);'),
-    @('value.reset();', 'value.reset();' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after value reset\n"); std::fflush(stderr);'),
-    @('object.reset();', 'object.reset();' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after object reset\n"); std::fflush(stderr);'),
-    @('return valid && !weak.lock() ? 0 : 3;', 'std::fprintf(stderr, "cw32: before final weak lock\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'auto final_value = weak.lock();' + [Environment]::NewLine + $privateIndent + 'std::fprintf(stderr, "cw32: after final weak lock\n"); std::fflush(stderr);' + [Environment]::NewLine + $privateIndent + 'return valid && !final_value ? 0 : 3;')
-)
-foreach ($marker in $privateMarkers) {
-    if (-not $privateText.Contains($marker[0])) {
-        throw "Pinned cw32 test marker insertion point was not found: $($marker[0])"
-    }
-    $privateText = $privateText.Replace($marker[0], $marker[1])
-}
-[System.IO.File]::WriteAllText($privateTest, $privateText, [System.Text.UTF8Encoding]::new($false))
+# Keep the pinned upstream cw32 test source unchanged. Previous diagnostic
+# text insertion changed declaration scope and caused a compile failure.
 
 # Add per-test progress markers around the Bionic WUGE cases so a timeout
 # identifies the function that did not complete.
