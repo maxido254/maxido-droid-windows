@@ -233,17 +233,21 @@ $oldArtConstructor = @"
 "@
 $newArtConstructor = @"
     using DestroyInvoker = int (*)(DestroyFunction, void*);
+    using GetEnvInvoker = int (BIONIC_CALL *)(void*, void**, int);
+    using DeleteGlobalReferenceInvoker = void (BIONIC_CALL *)(void*, void*);
 
     JavaVmSession(void* vm, void* env, DestroyFunction destroy,
                   void** android_runtime_vm_slot = nullptr,
-                  DestroyInvoker destroy_invoker = nullptr) noexcept;
+                  DestroyInvoker destroy_invoker = nullptr,
+                  GetEnvInvoker get_env_invoker = nullptr,
+                  DeleteGlobalReferenceInvoker delete_global_reference_invoker = nullptr) noexcept;
 "@
 if (-not $artHeaderText.Contains($oldArtConstructor)) {
     throw "Pinned JavaVmSession constructor declaration was not found."
 }
 $artHeaderText = $artHeaderText.Replace($oldArtConstructor, $newArtConstructor)
 $oldArtField = "    DestroyFunction destroy_ = nullptr;"
-$newArtField = "    DestroyFunction destroy_ = nullptr;" + [Environment]::NewLine + "    DestroyInvoker destroy_invoker_ = nullptr;"
+$newArtField = "    DestroyFunction destroy_ = nullptr;" + [Environment]::NewLine + "    DestroyInvoker destroy_invoker_ = nullptr;" + [Environment]::NewLine + "    GetEnvInvoker get_env_invoker_ = nullptr;" + [Environment]::NewLine + "    DeleteGlobalReferenceInvoker delete_global_reference_invoker_ = nullptr;"
 if (-not $artHeaderText.Contains($oldArtField)) {
     throw "Pinned JavaVmSession destroy field was not found."
 }
@@ -259,14 +263,44 @@ $oldArtDefinition = @"
 "@
 $newArtDefinition = @"
                              void** android_runtime_vm_slot,
-                             DestroyInvoker destroy_invoker) noexcept
+                             DestroyInvoker destroy_invoker,
+                             GetEnvInvoker get_env_invoker,
+                             DeleteGlobalReferenceInvoker delete_global_reference_invoker) noexcept
     : vm_(vm), env_(env), destroy_(destroy),
-      android_runtime_vm_slot_(android_runtime_vm_slot), destroy_invoker_(destroy_invoker) {
+      android_runtime_vm_slot_(android_runtime_vm_slot), destroy_invoker_(destroy_invoker),
+      get_env_invoker_(get_env_invoker),
+      delete_global_reference_invoker_(delete_global_reference_invoker) {
 "@
 if (-not $artSourceText.Contains($oldArtDefinition)) {
     throw "Pinned JavaVmSession constructor definition was not found."
 }
 $artSourceText = $artSourceText.Replace($oldArtDefinition, $newArtDefinition)
+$oldDeleteGlobalCall = "            winand::guest::MakeGuestJniFunction<DeleteGlobal>(table, 22)(env_, global_reference);"
+$newDeleteGlobalCall = @"
+            if (delete_global_reference_invoker_) {
+                delete_global_reference_invoker_(env_, global_reference);
+                return;
+            }
+            winand::guest::MakeGuestJniFunction<DeleteGlobal>(table, 22)(env_, global_reference);
+"@
+if (-not $artSourceText.Contains($oldDeleteGlobalCall)) {
+    throw "Pinned JavaVmSession global-reference cleanup call was not found."
+}
+$artSourceText = $artSourceText.Replace($oldDeleteGlobalCall, $newDeleteGlobalCall.TrimEnd())
+$oldGetEnvCall = @"
+        const int env_status = winand::guest::MakeGuestJniFunction<GetEnv>(vm_table, 6)(
+            vm_, &current_env, jni_version_1_6);
+"@
+$newGetEnvCall = @"
+        const int env_status = get_env_invoker_
+            ? get_env_invoker_(vm_, &current_env, jni_version_1_6)
+            : winand::guest::MakeGuestJniFunction<GetEnv>(vm_table, 6)(
+                vm_, &current_env, jni_version_1_6);
+"@
+if (-not $artSourceText.Contains($oldGetEnvCall)) {
+    throw "Pinned JavaVmSession GetEnv call was not found."
+}
+$artSourceText = $artSourceText.Replace($oldGetEnvCall, $newGetEnvCall.TrimEnd())
 $oldDestroyCall = "        destroy_result_ = winand::guest::InvokeGuestCodeEntry(destroy_, vm_);"
 $newDestroyCall = "        destroy_result_ = destroy_invoker_ ? destroy_invoker_(destroy_, vm_) :" + [Environment]::NewLine + "            winand::guest::InvokeGuestCodeEntry(destroy_, vm_);"
 if (-not $artSourceText.Contains($oldDestroyCall)) {
@@ -300,7 +334,7 @@ if (-not $artTestsText.Contains($destroyFixture)) {
 }
 $artTestsText = $artTestsText.Replace($destroyFixture, $destroyFixtureWithInvoker)
 $oldSessionCall = "        winand::runtime::JavaVmSession session(vm, old_env, Destroy, &android_runtime_vm);"
-$newSessionCall = "        winand::runtime::JavaVmSession session(vm, old_env, Destroy, &android_runtime_vm, InvokeDestroyForTest);"
+$newSessionCall = "        winand::runtime::JavaVmSession session(vm, old_env, Destroy, &android_runtime_vm, InvokeDestroyForTest, GetEnv, DeleteGlobal);"
 if (-not $artTestsText.Contains($oldSessionCall)) {
     throw "Pinned ART session test construction site was not found."
 }
