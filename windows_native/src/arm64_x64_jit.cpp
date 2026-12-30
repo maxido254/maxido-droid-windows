@@ -160,7 +160,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
         else load_rax(code, source);
         code.push_back(0x48); code.push_back(sub ? 0x2D : 0x05); put32(code, imm);
       } else {
-        if (rn == 31) code.insert(code.end(), {0x31, 0xC0});
+        if (rn == 31) load_eax(code, offsetof(CpuState, sp));
         else load_eax(code, source);
         code.push_back(sub ? 0x2D : 0x05); put32(code, imm);
       }
