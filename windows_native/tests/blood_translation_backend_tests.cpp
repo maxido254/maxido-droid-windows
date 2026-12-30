@@ -93,6 +93,47 @@ int main() {
             reference.state().pc == cpu.pc &&
             reference.state().instructions_executed == cpu.instructions_executed,
             "Blood and C++ reference interpreter state diverged");
+    std::vector<std::uint8_t> extended_memory(512, 0);
+    put32(extended_memory, 0, 0xD28ACF00u);  // MOVZ X0, #0x5678
+    put32(extended_memory, 4, 0xF2A24680u);  // MOVK X0, #0x1234, LSL #16
+    put32(extended_memory, 8, 0x10000081u);  // ADR X1, +16
+    put32(extended_memory, 12, 0x39000883u); // STRB W3, [X4, #2]
+    put32(extended_memory, 16, 0x39400885u); // LDRB W5, [X4, #2]
+    put32(extended_memory, 20, 0xB9000885u); // STR W5, [X4, #8]
+    put32(extended_memory, 24, 0xB9400886u); // LDR W6, [X4, #8]
+    put32(extended_memory, 28, 0xD4000001u); // SVC
+    atl::arm64::CpuState extended_cpu{};
+    extended_cpu.pc = base;
+    extended_cpu.x[3] = 0xA5;
+    extended_cpu.x[4] = base + 0x100;
+    const auto extended_result = backend.run(extended_cpu, extended_memory, base, 32);
+    require(extended_result.halted && extended_result.instructions == 8,
+            "Blood extended instruction sequence did not halt after eight instructions");
+
+    std::vector<std::uint8_t> extended_reference_memory(512, 0);
+    put32(extended_reference_memory, 0, 0xD28ACF00u);
+    put32(extended_reference_memory, 4, 0xF2A24680u);
+    put32(extended_reference_memory, 8, 0x10000081u);
+    put32(extended_reference_memory, 12, 0x39000883u);
+    put32(extended_reference_memory, 16, 0x39400885u);
+    put32(extended_reference_memory, 20, 0xB9000885u);
+    put32(extended_reference_memory, 24, 0xB9400886u);
+    put32(extended_reference_memory, 28, 0xD4000001u);
+    atl::arm64::Interpreter extended_reference(base, extended_reference_memory);
+    extended_reference.state().x[3] = 0xA5;
+    extended_reference.state().x[4] = base + 0x100;
+    const auto extended_reference_result = extended_reference.run(32);
+    require(extended_reference_result.halted &&
+            extended_reference_result.instructions == extended_result.instructions,
+            "Blood and C++ extended instruction stop conditions differ");
+    require(extended_reference.state().x[0] == extended_cpu.x[0] &&
+            extended_reference.state().x[1] == extended_cpu.x[1] &&
+            extended_reference.state().x[5] == extended_cpu.x[5] &&
+            extended_reference.state().x[6] == extended_cpu.x[6] &&
+            extended_reference.state().pc == extended_cpu.pc &&
+            extended_reference_memory == extended_memory,
+            "Blood and C++ extended instruction states or guest memory diverged");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
