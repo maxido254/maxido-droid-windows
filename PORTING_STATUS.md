@@ -113,11 +113,14 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 
 - Blood state is a 280-byte little-endian record with x0-x30, SP, PC, NZCV,
   halt state and retired-instruction count.
-- The current instruction subset is intentionally narrow and unsupported opcodes
-  fail closed. SVC stops at the host boundary; no Linux/Android syscall dispatcher
-  is present yet.
+- The current instruction subset is MOVZ/MOVK, ADD/SUB immediate without flag updates,
+  B/BL, BR/RET, CBZ/CBNZ, ADR/ADRP, scalar unsigned-offset LDR/STR for 8/16/32/64-bit
+  values, NOP and SVC/BRK stop boundaries. Unsupported opcodes fail closed.
+- `arm64-elf-run` now maps a standalone AArch64 ET_DYN image, creates a bounded guest
+  stack, and executes its entry point through the Blood backend. It rejects unresolved
+  symbols and does not supply Android syscalls or dynamic linker namespaces.
 - The C++ interpreter remains the reference path. The Blood backend is not yet
-  selected by `apk-run` or connected to ELF native-library execution.
+  selected by `apk-run` or integrated with Android's JNI `dlopen`/native-library lifecycle.
 - CI is configured to build the Blood DLL, compile the native loader and execute
   a Windows C ABI smoke test. Windows CI run
   [52714352584](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714352584)
