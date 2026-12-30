@@ -9,7 +9,7 @@
 | 1. Actual ART runtime on Windows | `ArtRuntimeHost` loads a separately supplied DLL exporting `AtlGetArtBridgeV1`; mock-module lifecycle tests pass. | No actual ART source/port or `atl_art_runtime.dll`; no verified ART `Hello` on Windows. |
 | 2. JNI implementation | `JniInvocation` resolves/calls `JNI_CreateJavaVM` and `JNI_GetCreatedJavaVMs`; mock tests verify the ABI. | No ART-provided `JNIEnv`/`JavaVM` function tables, native-method registration, JNI refs/exception/thread semantics or Android native library binding. |
 | 3. Android ELF linker/relocations | Bounded ELF64 ET_DYN image mapper; limited AArch64/x86_64 RELA relocations; DT_NEEDED and SONAME metadata. | Full symbol/hash/version resolution, dependency graph, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind, full relocation matrix and code execution are missing. |
-| 4. ARM64 instruction translation | Experimental interpreter supports a small set of integer, address, load/store, branch and host-trap instructions with bounded guest memory and instruction budget. | Not a production translator: most ISA instructions, SIMD/FP, atomics, exception model, signals, concurrency, JIT/cache management and performance are missing. |
+| 4. ARM64 instruction translation | Reference C++ interpreter plus a separate Blood 0.0.26 interpreter DLL, versioned C ABI loader and `CpuState` adapter. Blood implements a bounded MOVZ, ADD/SUB-immediate, B/BL, CBZ/CBNZ, 64-bit LDR/STR, NOP and SVC-stop subset. | Not a full ARM64-to-x64 JIT or production translator: most ISA instructions, SIMD/FP, atomics, exception model, signals, syscall dispatch, concurrency, JIT/cache management and performance work are missing. Blood backend is not yet wired into APK native-library execution. |
 | 5. Binder and Android system services | Bounded local Parcel + service registry; package, permission, clock, connectivity, input and audio host-local service endpoints. | Not Android Binder driver/protocol or `servicemanager`; no system_server, true PackageManager/ActivityManager, ContentProvider, JobScheduler, notifications, services, broadcasts or full Android framework. |
 | 6. GLES/EGL/Vulkan graphics | Win32 D3D11 surface; optional ANGLE EGL/GLES2 dynamic dispatch; optional Windows Vulkan loader symbol resolver; optional graphics table in ART host ABI. | No Android SurfaceFlinger/gralloc/ANativeWindow, Android EGL extensions, Vulkan Android WSI/ICD translation, buffer/fence synchronization, full GLES/Vulkan extension conformance or ART/app integration. |
 | 7. Android audio and input | XAudio2 PCM16 output queue pump, WASAPI shared-mode microphone capture, RECORD_AUDIO opt-in gate, and Win32 keyboard/mouse/pointer mapping with bridge queues. | Not AudioFlinger/AudioTrack/AudioRecord policy, focus/routing/effects, Android InputDispatcher, IME, multi-window input or end-to-end runtime/UI integration. Windows media sources are not compiled in this Linux session. |
@@ -26,7 +26,7 @@
 | 14 | Link runtime and implement Windows thread switching/crash handling | Not done; only a host bridge loader exists. |
 | 15 | ART prints Hello on Windows | Not done. |
 | 16 | Android application screen | Partial; native Win32 manager window and D3D11/ANGLE host surface exist, not Android Activity/SurfaceFlinger. |
-| 17 | Android native libraries and ARM translation | Partial; ABI selection/extraction, ELF mapping/limited relocations and a small ARM64 interpreter exist; no complete execution. |
+| 17 | Android native libraries and ARM translation | Partial; ABI selection/extraction, ELF mapping/limited relocations, a C++ reference interpreter and a Blood-backed ARM64 execution subset with host adapter exist; no APK native-library execution or syscall dispatch. |
 | 18 | Graphics, audio, keyboard and touch | Partial; host adapters and queues exist; Android service semantics are incomplete. |
 | 19 | Android services and APK tests | Partial; host-side package/service facades exist; actual ART/APK launch is not verified. |
 
@@ -103,3 +103,26 @@ tests before treating the backend as an APK-capable build.
 
 See [docs/WINAND_BACKEND.md](docs/WINAND_BACKEND.md) for exact build commands,
 architecture, limitations, and licensing/provenance requirements.
+
+## Blood-native ARM64 translation backend
+
+The separate `feature/blood-translation-layer` branch introduces a pinned Blood
+0.0.26 package under `blood_runtime/`. It compiles to a Windows x64 DLL and exports
+a versioned C ABI. The C++ host loader validates the ABI and can adapt the Blood
+wire-state to the existing `atl::arm64::CpuState` interface.
+
+- Blood state is a 280-byte little-endian record with x0-x30, SP, PC, NZCV,
+  halt state and retired-instruction count.
+- The current instruction subset is intentionally narrow and unsupported opcodes
+  fail closed. SVC stops at the host boundary; no Linux/Android syscall dispatcher
+  is present yet.
+- The C++ interpreter remains the reference path. The Blood backend is not yet
+  selected by `apk-run` or connected to ELF native-library execution.
+- CI is configured to build the Blood DLL, compile the native loader and execute
+  a Windows C ABI smoke test. The first successful Blood package run compiled the
+  DLL and passed both Blood tests; the native host smoke was then blocked by a
+  deprecated CRT environment lookup, which has been replaced with `_dupenv_s`.
+  The corrected host smoke is awaiting a fresh completed CI result.
+
+This is a real Blood implementation milestone, not a claim that the Android
+translation layer or APK execution is complete.
