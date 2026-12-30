@@ -26,8 +26,10 @@ Visual Studio C++ Build Tools and Windows SDK). Windows support in Blood 0.x is
 experimental.
 
 ```powershell
-blood test .\blood_runtime
-blood build .\blood_runtime --emit cdylib --target windows-x64 --emit-header .\build\blood_runtime\atl_blood_runtime.h -o .\build\blood_runtime\atl_blood_runtime.dll
+Push-Location .\blood_runtime
+blood test
+blood build . --emit cdylib --target windows-x64 --emit-header ..\build\blood-runtime\atl_blood_runtime.h -o ..\build\blood-runtime\atl_blood_runtime.dll
+Pop-Location
 ```
 
 The host must check `atl_blood_arm64_abi_version() == 1` before using the module.
