@@ -47,8 +47,17 @@ jobs:
           # broker control-section creation and Android 17 WindowSession reply layout.
           ctest --test-dir $build --output-on-failure -E 'winand\.service_lifecycle|winandsys\.binder_services'
           if ($LASTEXITCODE -ne 0) {
-            throw "WinAnd CTest checks failed with exit code $LASTEXITCODE."
+            $testExitCode = $LASTEXITCODE
+            ctest --test-dir $build --rerun-failed -V *>&1 | Tee-Object "$env:RUNNER_TEMP/failed-tests.log"
+            throw "WinAnd CTest checks failed with exit code $testExitCode."
           }
+
+      - name: Save failed test details
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-tests
+          path: ${{ runner.temp }}/failed-tests.log
 
       - name: Verify WinAnd CLI and package stub
         shell: pwsh
