@@ -199,6 +199,185 @@ if (-not $appRunText.Contains($oldUcrtLoad)) {
 $appRunText = $appRunText.Replace($oldUcrtLoad, $newUcrtLoad.TrimEnd())
 [System.IO.File]::WriteAllText($appRunSource, $appRunText, [System.Text.UTF8Encoding]::new($false))
 
+# Correct the ELF GS regression: DecodeGuestInstruction accepts one exact
+# instruction, while this test intentionally supplies a 15-byte decode window.
+$elfTestsSource = Join-Path $sourceDir "winandsys\winand_runtime\tests\elf_tests.cpp"
+$elfTestsText = [System.IO.File]::ReadAllText($elfTestsSource)
+$oldDecodeWindow = @"
+        const auto decoded = winand::guest::DecodeGuestInstruction(
+            std::span<const uint8_t>(original_bytes, 15), site);
+        if (std::memcmp(original_bytes, loaded_bytes, decoded.length) != 0)
+"@
+$newDecodeWindow = @"
+        const auto decoded_instructions = winand::guest::DecodeGuestCode(
+            std::span<const uint8_t>(original_bytes, 15), site);
+        if (decoded_instructions.empty())
+            throw std::runtime_error("Guest TLS decode window is empty");
+        const auto& decoded = decoded_instructions.front();
+        if (std::memcmp(original_bytes, loaded_bytes, decoded.length) != 0)
+"@
+if (-not $elfTestsText.Contains($oldDecodeWindow)) {
+    throw "Pinned ELF GS decode-window test context was not found."
+}
+$elfTestsText = $elfTestsText.Replace($oldDecodeWindow, $newDecodeWindow)
+[System.IO.File]::WriteAllText($elfTestsSource, $elfTestsText, [System.Text.UTF8Encoding]::new($false))
+
+# JavaVmSession's production DestroyJavaVM path must use WUGE dispatch.
+# This test verifies lifecycle handling with a native callback, so inject a
+# test invoker rather than weakening production dispatch.
+$artHeader = Join-Path $sourceDir "winandsys\winand_runtime\src\art_vm_startup.h"
+$artHeaderText = [System.IO.File]::ReadAllText($artHeader)
+$oldArtConstructor = @"
+    JavaVmSession(void* vm, void* env, DestroyFunction destroy,
+                  void** android_runtime_vm_slot = nullptr) noexcept;
+"@
+$newArtConstructor = @"
+    using DestroyInvoker = int (*)(DestroyFunction, void*);
+
+    JavaVmSession(void* vm, void* env, DestroyFunction destroy,
+                  void** android_runtime_vm_slot = nullptr,
+                  DestroyInvoker destroy_invoker = nullptr) noexcept;
+"@
+if (-not $artHeaderText.Contains($oldArtConstructor)) {
+    throw "Pinned JavaVmSession constructor declaration was not found."
+}
+$artHeaderText = $artHeaderText.Replace($oldArtConstructor, $newArtConstructor)
+$oldArtField = "    DestroyFunction destroy_ = nullptr;"
+$newArtField = "    DestroyFunction destroy_ = nullptr;" + [Environment]::NewLine + "    DestroyInvoker destroy_invoker_ = nullptr;"
+if (-not $artHeaderText.Contains($oldArtField)) {
+    throw "Pinned JavaVmSession destroy field was not found."
+}
+$artHeaderText = $artHeaderText.Replace($oldArtField, $newArtField)
+[System.IO.File]::WriteAllText($artHeader, $artHeaderText, [System.Text.UTF8Encoding]::new($false))
+
+$artSource = Join-Path $sourceDir "winandsys\winand_runtime\src\art_vm_startup.cpp"
+$artSourceText = [System.IO.File]::ReadAllText($artSource)
+$oldArtDefinition = @"
+                             void** android_runtime_vm_slot) noexcept
+    : vm_(vm), env_(env), destroy_(destroy),
+      android_runtime_vm_slot_(android_runtime_vm_slot) {
+"@
+$newArtDefinition = @"
+                             void** android_runtime_vm_slot,
+                             DestroyInvoker destroy_invoker) noexcept
+    : vm_(vm), env_(env), destroy_(destroy),
+      android_runtime_vm_slot_(android_runtime_vm_slot), destroy_invoker_(destroy_invoker) {
+"@
+if (-not $artSourceText.Contains($oldArtDefinition)) {
+    throw "Pinned JavaVmSession constructor definition was not found."
+}
+$artSourceText = $artSourceText.Replace($oldArtDefinition, $newArtDefinition)
+$oldDestroyCall = "        destroy_result_ = winand::guest::InvokeGuestCodeEntry(destroy_, vm_);"
+$newDestroyCall = "        destroy_result_ = destroy_invoker_ ? destroy_invoker_(destroy_, vm_) :" + [Environment]::NewLine + "            winand::guest::InvokeGuestCodeEntry(destroy_, vm_);"
+if (-not $artSourceText.Contains($oldDestroyCall)) {
+    throw "Pinned JavaVmSession WUGE destroy call was not found."
+}
+$artSourceText = $artSourceText.Replace($oldDestroyCall, $newDestroyCall)
+[System.IO.File]::WriteAllText($artSource, $artSourceText, [System.Text.UTF8Encoding]::new($false))
+
+$artTestsSource = Join-Path $sourceDir "winandsys\winand_runtime\tests\art_vm_session_tests.cpp"
+$artTestsText = [System.IO.File]::ReadAllText($artTestsSource)
+$destroyFixture = @"
+int BIONIC_CALL Destroy(void* vm) {
+    Require(vm == expected_vm);
+    ++destroyed;
+    return destroy_status;
+}
+"@
+$destroyFixtureWithInvoker = @"
+int BIONIC_CALL Destroy(void* vm) {
+    Require(vm == expected_vm);
+    ++destroyed;
+    return destroy_status;
+}
+
+int InvokeDestroyForTest(winand::runtime::JavaVmSession::DestroyFunction destroy, void* vm) {
+    return destroy(vm);
+}
+"@
+if (-not $artTestsText.Contains($destroyFixture)) {
+    throw "Pinned ART destroy test fixture was not found."
+}
+$artTestsText = $artTestsText.Replace($destroyFixture, $destroyFixtureWithInvoker)
+$oldSessionCall = "        winand::runtime::JavaVmSession session(vm, old_env, Destroy, &android_runtime_vm);"
+$newSessionCall = "        winand::runtime::JavaVmSession session(vm, old_env, Destroy, &android_runtime_vm, InvokeDestroyForTest);"
+if (-not $artTestsText.Contains($oldSessionCall)) {
+    throw "Pinned ART session test construction site was not found."
+}
+$artTestsText = $artTestsText.Replace($oldSessionCall, $newSessionCall)
+[System.IO.File]::WriteAllText($artTestsSource, $artTestsText, [System.Text.UTF8Encoding]::new($false))
+
+# Checkpoint the COM weak-reference test to identify its exact crash location.
+$privateTest = Join-Path $sourceDir "cw32\tests\private-object.cpp"
+$privateText = [System.IO.File]::ReadAllText($privateTest)
+if (-not $privateText.Contains("#include <cstdio>")) {
+    $privateText = $privateText.Replace("#include <cstdint>", "#include <cstdint>" + [Environment]::NewLine + "#include <cstdio>")
+}
+$privateMarkers = @(
+    @('    auto object = cw32::nt::make_weak<nt_test::ValueObject>();', '    std::fprintf(stderr, "cw32: before make_weak\n"); std::fflush(stderr);' + [Environment]::NewLine + '    auto object = cw32::nt::make_weak<nt_test::ValueObject>();' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after make_weak\n"); std::fflush(stderr);'),
+    @('    auto weak = cw32::nt::downgrade(static_cast<nt_test::IValue*>(object.get()));', '    std::fprintf(stderr, "cw32: before downgrade\n"); std::fflush(stderr);' + [Environment]::NewLine + '    auto weak = cw32::nt::downgrade(static_cast<nt_test::IValue*>(object.get()));' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after downgrade\n"); std::fflush(stderr);'),
+    @('    auto value = weak.lock();', '    std::fprintf(stderr, "cw32: before first lock\n"); std::fflush(stderr);' + [Environment]::NewLine + '    auto value = weak.lock();' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after first lock\n"); std::fflush(stderr);'),
+    @('    if (!value || value->Value() != 42)', '    std::fprintf(stderr, "cw32: before value check\n"); std::fflush(stderr);' + [Environment]::NewLine + '    if (!value || value->Value() != 42)'),
+    @('    if (!value->QueryInterface(cw32::nt::interface_key<nt_test::IIdentity>(), &identity))', '    std::fprintf(stderr, "cw32: before identity query\n"); std::fflush(stderr);' + [Environment]::NewLine + '    if (!value->QueryInterface(cw32::nt::interface_key<nt_test::IIdentity>(), &identity))'),
+    @('    typedIdentity->Release();', '    typedIdentity->Release();' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after identity release\n"); std::fflush(stderr);'),
+    @('    value.reset();', '    value.reset();' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after value reset\n"); std::fflush(stderr);'),
+    @('    object.reset();', '    object.reset();' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after object reset\n"); std::fflush(stderr);'),
+    @('    return valid && !weak.lock() ? 0 : 3;', '    std::fprintf(stderr, "cw32: before final weak lock\n"); std::fflush(stderr);' + [Environment]::NewLine + '    auto final_value = weak.lock();' + [Environment]::NewLine + '    std::fprintf(stderr, "cw32: after final weak lock\n"); std::fflush(stderr);' + [Environment]::NewLine + '    return valid && !final_value ? 0 : 3;')
+)
+foreach ($marker in $privateMarkers) {
+    if (-not $privateText.Contains($marker[0])) {
+        throw "Pinned cw32 test marker insertion point was not found: $($marker[0])"
+    }
+    $privateText = $privateText.Replace($marker[0], $marker[1])
+}
+[System.IO.File]::WriteAllText($privateTest, $privateText, [System.Text.UTF8Encoding]::new($false))
+
+# Add per-test progress markers around the Bionic WUGE cases so a timeout
+# identifies the function that did not complete.
+$bionicTest = Join-Path $sourceDir "winandsys\libbionic-win\tests\libc\pthread.cpp"
+$bionicTestText = [System.IO.File]::ReadAllText($bionicTest)
+$wugeTraceFunctions = @(
+    "wuge_gate_rejects_entry_after_retirement",
+    "wuge_fixed_mapping_transition_advances_generation",
+    "wuge_mremap_shrink_retires_removed_published_tail",
+    "wuge_partial_munmap_retires_exact_shared_backing_range",
+    "wuge_jit_publication_requires_a_translator",
+    "wuge_jit_publication_seals_partial_boundary_pages",
+    "wuge_jit_publication_invalidates_executable_aliases",
+    "wuge_ashmem_views_share_backing_identity",
+    "wuge_guest_write_fault_invalidates_and_resumes",
+    "wuge_host_write_fault_waits_for_concurrent_retirement",
+    "wuge_jit_publication_translates_only_instruction_prefix",
+    "wuge_static_image_function_registration_is_batched",
+    "wuge_static_image_code_uses_generation_leases",
+    "wuge_nested_guest_calls_keep_distinct_generations_leased",
+    "wuge_guest_call_return_resolves_guest_pc_in_caller_generation",
+    "wuge_jit_partial_invalidation_preserves_unaffected_ranges",
+    "wuge_jit_execution_leases_drain_before_invalidation",
+    "wuge_jit_lease_lives_while_pthread_destructor_is_reachable",
+    "wuge_guest_signal_callback_uses_generation_dispatch",
+    "wuge_pthread_guest_start_uses_generation_dispatch",
+    "wuge_typed_callback_adapter_dispatches_and_fails_closed",
+    "wuge_libc_comparators_use_generation_dispatch",
+    "wuge_signal_redirect_transfers_to_target_generation",
+    "wuge_shadow_fault_reports_guest_pc_and_resumes_shadow",
+    "wuge_shadow_int3_delivers_sigtrap_and_resumes_after_instruction",
+    "wuge_shadow_pc_map_reconstructs_expanded_source_offsets",
+    "wuge_map_32bit_returns_an_address_below_4gb",
+    "wuge_mprotect_publishes_translated_code",
+    "wuge_skips_unmapped_pthread_key_destructor"
+)
+foreach ($testName in $wugeTraceFunctions) {
+    foreach ($indent in @("    ", "        ")) {
+        $oldCall = $indent + $testName + "();"
+        $newCall = $indent + 'std::fprintf(stderr, "[WUGE-CI] before ' + $testName + '\n"); std::fflush(stderr);' + [Environment]::NewLine + $oldCall
+        if ($bionicTestText.Contains($oldCall)) {
+            $bionicTestText = $bionicTestText.Replace($oldCall, $newCall)
+        }
+    }
+}
+[System.IO.File]::WriteAllText($bionicTest, $bionicTestText, [System.Text.UTF8Encoding]::new($false))
+
 # Use the exact LLVM release pinned by this WinAnd revision. Its ELF fixture
 # compiler, LLD linker, objdump and readobj must all come from the same version.
 $llvmVersion = "21.1.8"
