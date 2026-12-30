@@ -43,6 +43,16 @@ jobs:
         shell: pwsh
         run: |
           $build = Join-Path $env:RUNNER_TEMP 'winand-backend\build'
+          # Keep runtime test-time tool discovery on the exact LLVM release used to build fixtures.
+          $llvmBin = Join-Path $env:RUNNER_TEMP 'winand-backend\_tools\llvm-21.1.8\bin'
+          if (-not (Test-Path (Join-Path $llvmBin 'llvm-objdump.exe') -PathType Leaf)) {
+            throw "Pinned LLVM 21.1.8 llvm-objdump was not staged."
+          }
+          $env:PATH = "$llvmBin;$env:PATH"
+          $objdumpVersion = & (Join-Path $llvmBin 'llvm-objdump.exe') --version | Select-Object -First 1
+          if ($objdumpVersion -notmatch 'version 21\.1\.8') {
+            throw "Expected pinned llvm-objdump 21.1.8, found: $objdumpVersion"
+          }
           # Match the upstream Debug CTest baseline and exclude only its two documented blockers:
           # broker control-section creation and Android 17 WindowSession reply layout.
           ctest --test-dir $build --output-on-failure -E 'winand\.service_lifecycle|winandsys\.binder_services'
