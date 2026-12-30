@@ -127,7 +127,7 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let mask = 0xFFFFu64 << shift
         let previous = reg_read(state, rd, false)
         let immediate = ((insn >> 5u32) & 0xFFFFu32).to_u64() << shift
-        let value = (previous & !mask) | immediate
+        let value = (previous & (std.u64.MAX ^ mask)) | immediate
         reg_write(mut state, rd, value, is64, false)
     } else if (insn & 0x7C000000u32) == 0x14000000u32 {
         // B / BL
