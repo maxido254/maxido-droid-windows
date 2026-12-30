@@ -49,8 +49,10 @@ jobs:
             throw "Pinned LLVM 21.1.8 llvm-objdump was not staged."
           }
           $env:PATH = "$llvmBin;$env:PATH"
-          $objdumpVersion = & (Join-Path $llvmBin 'llvm-objdump.exe') --version | Select-Object -First 1
-          if ($objdumpVersion -notmatch 'version 21\.1\.8') {
+          $objdumpVersionOutput = & (Join-Path $llvmBin 'llvm-objdump.exe') --version
+          $objdumpExitCode = $LASTEXITCODE
+          $objdumpVersion = $objdumpVersionOutput -join ' '
+          if ($objdumpExitCode -ne 0 -or $objdumpVersion -notmatch '21\.1\.8') {
             throw "Expected pinned llvm-objdump 21.1.8, found: $objdumpVersion"
           }
           # Match the upstream Debug CTest baseline and exclude only its two documented blockers:
