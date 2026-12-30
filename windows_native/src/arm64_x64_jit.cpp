@@ -105,7 +105,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
                                   std::span<const std::uint8_t> memory,
                                   std::uint64_t base) const {
   CodeBlock block;
-#if !defined(_M_X64) && !defined(__x86_64__)
+#if !defined(_WIN32) || !defined(_M_X64)
   (void)pc; (void)memory; (void)base;
   return block;
 #else
@@ -159,7 +159,7 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       const std::uint32_t imm = ((insn >> 10) & 0xfffu) << shift;
       const auto source = state_offset(rn, true);
       if (is64) {
-        if (rn == 31) mov_rax_imm64(code, 0), load_rax(code, offsetof(CpuState, sp));
+        if (rn == 31) load_rax(code, offsetof(CpuState, sp));
         else load_rax(code, source);
         code.push_back(0x48); code.push_back(sub ? 0x2D : 0x05); put32(code, imm);
       } else {
@@ -259,10 +259,7 @@ RunResult X64Jit::run(CpuState& state, std::span<std::uint8_t> memory,
     auto block = compile(state.pc, memory, base);
     if (block.entry) {
       const auto remaining = budget - (state.instructions_executed - start);
-      if (block.instructions > remaining) {
-        // Do not execute a block that would exceed the caller's exact budget.
-        block = CodeBlock{};
-      } else {
+      if (block.instructions <= remaining) {
         const auto retired = block.entry(&state);
         if (retired != block.instructions) throw CpuError("x64 JIT block retired-count mismatch");
         state.instructions_executed += retired;
