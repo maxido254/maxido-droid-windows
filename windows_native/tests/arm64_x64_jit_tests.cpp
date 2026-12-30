@@ -45,6 +45,27 @@ int main() {
     require(jit.translated_instructions() >= 5, "Windows x64 translated no useful instructions");
 #endif
 
+    std::vector<std::uint8_t> integer_memory(128, 0);
+    put32(integer_memory, 0, 0xD28000E1u); // MOVZ X1, #7
+    put32(integer_memory, 4, 0xD2800062u); // MOVZ X2, #3
+    put32(integer_memory, 8, 0x8B020423u); // ADD X3, X1, X2, LSL #1
+    put32(integer_memory, 12, 0x4B420864u); // SUB W4, W3, W2, LSR #2
+    put32(integer_memory, 16, 0x8A040065u); // AND X5, X3, X4
+    put32(integer_memory, 20, 0xAA0208A6u); // ORR X6, X5, X2, LSL #2
+    put32(integer_memory, 24, 0xCA0100C7u); // EOR X7, X6, X1
+    put32(integer_memory, 28, 0xD4000001u); // SVC
+    auto integer_reference_memory = integer_memory;
+    Interpreter integer_reference(base, integer_reference_memory);
+    const auto integer_expected = integer_reference.run(16);
+    CpuState integer_actual_state{};
+    integer_actual_state.pc = base;
+    const auto integer_actual = jit.run(integer_actual_state, integer_memory, base, 16);
+    require(integer_actual.halted && integer_expected.halted, "integer JIT/reference did not halt");
+    require(integer_actual.instructions == integer_expected.instructions, "integer JIT retired count differs");
+    for (unsigned reg = 1; reg <= 7; ++reg)
+      require(integer_actual_state.x[reg] == integer_reference.state().x[reg],
+              "shifted-register arithmetic/logical result differs from interpreter");
+
     std::vector<std::uint8_t> branch_memory(64, 0);
     put32(branch_memory, 0, 0xB4000040u); // CBZ X0, +8
     put32(branch_memory, 4, 0xD2800021u); // MOVZ X1, #1 (skipped)
