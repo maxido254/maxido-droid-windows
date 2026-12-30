@@ -393,6 +393,21 @@ foreach ($testName in $wugeTraceFunctions) {
 # Emit the exact AOT sidecar fields when the native-preparation regression fails.
 $prepTestsSource = Join-Path $sourceDir "winandsys\winand_runtime\tests\preparation_tests.cpp"
 $prepTestsText = [System.IO.File]::ReadAllText($prepTestsSource)
+# WATLS007 has a 128-byte header. The original assertion used the former
+# 112-byte header offset and therefore inspected thunk bytes instead of the
+# record's helper-fixup/flags fields.
+$oldPlanOffsets = @"
+                (static_cast<unsigned char>(tls[112+308])&1)!=0 &&
+                static_cast<unsigned char>(tls[112+307])!=0 &&
+"@
+$newPlanOffsets = @"
+                (static_cast<unsigned char>(tls[128+308])&1)!=0 &&
+                static_cast<unsigned char>(tls[128+307])!=0 &&
+"@
+if (-not $prepTestsText.Contains($oldPlanOffsets)) {
+    throw "Pinned WATLS007 record-field assertion offsets were not found."
+}
+$prepTestsText = $prepTestsText.Replace($oldPlanOffsets, $newPlanOffsets)
 $oldPlansRequire = @"
         Require(plans_valid,
                 "Native preparation emitted missing binary records or a JSON plan");
@@ -406,8 +421,8 @@ $newPlansRequire = @"
             std::cerr << "[native-prep-diagnostic] tls_size=" << tls.size()
                       << " tls_magic=" << tls.starts_with("WATLS007")
                       << " tls_count=" << byte_at(tls, 8)
-                      << " tls_record_flag=" << byte_at(tls, 420)
-                      << " tls_record_kind=" << byte_at(tls, 419)
+                      << " tls_record_flag=" << byte_at(tls, 436)
+                      << " tls_record_kind=" << byte_at(tls, 435)
                       << " syscalls_size=" << syscalls.size()
                       << " syscalls_magic=" << syscalls.starts_with("WASYSP03")
                       << " syscalls_count=" << byte_at(syscalls, 8)
