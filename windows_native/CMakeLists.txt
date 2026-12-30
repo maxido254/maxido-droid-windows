@@ -39,6 +39,7 @@ add_library(atl_runtime_foundations STATIC
   src/package_manager.cpp
   src/elf_loader.cpp
   src/arm64_interpreter.cpp
+  src/blood_translation_backend.cpp
   src/binder.cpp
   src/framework_services.cpp
   src/runtime_loader.cpp
@@ -106,6 +107,11 @@ if(BUILD_TESTING)
   target_link_libraries(arm64-interpreter-tests PRIVATE atl_runtime_foundations)
   add_test(NAME arm64-interpreter-tests COMMAND arm64-interpreter-tests)
 
+  add_executable(blood-translation-backend-tests tests/blood_translation_backend_tests.cpp)
+  target_link_libraries(blood-translation-backend-tests PRIVATE atl_runtime_foundations)
+  add_test(NAME blood-translation-backend-tests COMMAND blood-translation-backend-tests)
+  set_tests_properties(blood-translation-backend-tests PROPERTIES SKIP_RETURN_CODE 77)
+
   add_executable(audio-service-tests tests/audio_service_tests.cpp)
   target_link_libraries(audio-service-tests PRIVATE atl_runtime_foundations)
   add_test(NAME audio-service-tests COMMAND audio-service-tests)
@@ -166,7 +172,7 @@ if(WIN32)
   foreach(target atl_apk_inspector apk-inspect apk-package atl_runtime_foundations elf-inspect apk-native-audit apk-native-install
                  apk-inspector-tests elf-inspector-tests android-services-tests input-adapter-tests
                  apk-run art-bridge-contract-tests art-host-services-tests network-service-tests native-library-service-tests elf-loader-tests arm64-interpreter-tests binder-tests audio-service-tests framework-services-tests
-                 mock-art-runtime runtime-integration-tests atl_windows_platform apk-runner windows-platform-tests)
+                 mock-art-runtime runtime-integration-tests blood-translation-backend-tests atl_windows_platform apk-runner windows-platform-tests)
     if(TARGET ${target})
       # Windows SDK headers define min/max macros unless disabled. Keep these
       # definitions consistent across runtime sources and their test consumers.
