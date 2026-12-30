@@ -316,7 +316,7 @@ test "Blood AArch64 scalar byte and word loads and stores" {
     write_u64(mut state, 40u64, 0x12345678u64)
     write_u64(mut state, 256u64, base)
     write_u32(mut memory, 0u64, 0x39000883u32)
-    write_u32(mut memory, 4u64, 0x39400485u32)
+    write_u32(mut memory, 4u64, 0x39400885u32)
     write_u32(mut memory, 8u64, 0xB9000885u32)
     write_u32(mut memory, 12u64, 0xB9400886u32)
     write_u32(mut memory, 16u64, 0xD4000001u32)
