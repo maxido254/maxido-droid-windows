@@ -123,11 +123,13 @@ wire-state to the existing `atl::arm64::CpuState` interface.
   selected by `apk-run` or integrated with Android's JNI `dlopen`/native-library lifecycle.
 - CI is configured to build the Blood DLL, compile the native loader and execute
   a Windows C ABI smoke test. Windows CI run
-  [52716178461](https://github.com/maxido254/maxido-droid-windows/actions/runs/52716178461)
+  [52716453944](https://github.com/maxido254/maxido-droid-windows/actions/runs/52716453944)
   completed successfully: Blood 0.0.26 ran 7/7 package tests, built the DLL and
   generated header, and the C++ host loaded the DLL, passed the `CpuState` adapter
   checks, and matched the C++ reference interpreter on the expanded differential
-  instruction sequence. The native Windows build also compiled `arm64-elf-run`
+  instruction sequence. The same workflow compiled and ran `arm64-elf-run` against a synthetic
+  AArch64 ET_DYN image, mapped an 8 MiB guest stack, and executed three instructions to
+  the SVC host boundary. The native Windows build also compiled `arm64-elf-run`
   and passed 17/17 CTest entries (one Blood DLL test intentionally skipped in that
   separate host-only workflow): [run 52715960922](https://github.com/maxido254/maxido-droid-windows/actions/runs/52715960922).
 
