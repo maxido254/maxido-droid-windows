@@ -82,6 +82,74 @@ void Interpreter::step() {
     std::uint64_t value = (reg(rd) & ~mask) | (static_cast<std::uint64_t>((insn >> 5) & 0xffffU) << shift);
     if (!is64) value = static_cast<std::uint32_t>(value);
     set_reg(rd, value);
+  } else if (matches(insn, 0x1F200000U, 0x0B000000U)) { // ADD/SUB shifted register W/X
+    const bool is64 = (insn >> 31) != 0;
+    const bool sub = (insn & (1U << 30)) != 0;
+    const bool set_flags = (insn & (1U << 29)) != 0;
+    const unsigned shift_type = (insn >> 22) & 3U;
+    const unsigned amount = (insn >> 10) & 0x3fU;
+    const unsigned rm = (insn >> 16) & 31U;
+    if (shift_type == 3U || (!is64 && amount >= 32U)) throw CpuError("invalid ADD/SUB shifted-register shift");
+    const std::uint64_t raw = is64 ? reg(rm) : static_cast<std::uint32_t>(reg(rm));
+    std::uint64_t operand = raw;
+    const unsigned width = is64 ? 64U : 32U;
+    if (shift_type == 0U) operand = raw << amount;
+    else if (shift_type == 1U) operand = raw >> amount;
+    else if (amount != 0U) {
+      if (is64) operand = static_cast<std::uint64_t>(static_cast<std::int64_t>(raw) >> amount);
+      else operand = static_cast<std::uint32_t>(static_cast<std::int32_t>(raw) >> amount);
+    }
+    const std::uint64_t left = is64 ? reg(rn) : static_cast<std::uint32_t>(reg(rn));
+    const std::uint64_t result = sub ? left - operand : left + operand;
+    const std::uint64_t masked = is64 ? result : static_cast<std::uint32_t>(result);
+    set_reg(rd, masked);
+    if (set_flags) {
+      const auto sign = std::uint64_t{1} << (width - 1U);
+      state_.n = (masked & sign) != 0;
+      state_.z = masked == 0;
+      if (sub) {
+        state_.c = left >= operand;
+        state_.v = (((left ^ operand) & (left ^ masked)) & sign) != 0;
+      } else {
+        state_.c = (masked < left);
+        state_.v = (((~(left ^ operand)) & (left ^ masked)) & sign) != 0;
+      }
+    }
+  } else if (matches(insn, 0x1F000000U, 0x0A000000U)) { // Logical shifted register W/X
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned opc = (insn >> 29) & 3U;
+    const unsigned shift_type = (insn >> 22) & 3U;
+    const unsigned amount = (insn >> 10) & 0x3fU;
+    const unsigned rm = (insn >> 16) & 31U;
+    const bool invert = (insn & (1U << 21)) != 0;
+    if (!is64 && amount >= 32U) throw CpuError("invalid logical shifted-register shift");
+    const std::uint64_t raw = is64 ? reg(rm) : static_cast<std::uint32_t>(reg(rm));
+    const unsigned width = is64 ? 64U : 32U;
+    std::uint64_t operand = raw;
+    if (shift_type == 0U) operand = raw << amount;
+    else if (shift_type == 1U) operand = raw >> amount;
+    else if (shift_type == 2U && amount != 0U) {
+      if (is64) operand = static_cast<std::uint64_t>(static_cast<std::int64_t>(raw) >> amount);
+      else operand = static_cast<std::uint32_t>(static_cast<std::int32_t>(raw) >> amount);
+    } else if (shift_type == 3U && amount != 0U) {
+      operand = is64 ? ((raw >> amount) | (raw << (width - amount)))
+                     : static_cast<std::uint32_t>((static_cast<std::uint32_t>(raw) >> amount) |
+                         (static_cast<std::uint32_t>(raw) << (width - amount)));
+    }
+    if (invert) operand = ~operand;
+    const std::uint64_t left = is64 ? reg(rn) : static_cast<std::uint32_t>(reg(rn));
+    std::uint64_t result = 0;
+    if (opc == 0U || opc == 3U) result = left & operand;
+    else if (opc == 1U) result = left | operand;
+    else result = left ^ operand;
+    if (!is64) result = static_cast<std::uint32_t>(result);
+    set_reg(rd, result);
+    if (opc == 3U) {
+      state_.n = ((result >> (width - 1U)) & 1U) != 0;
+      state_.z = result == 0;
+      state_.c = false;
+      state_.v = false;
+    }
   } else if (matches(insn, 0x1F000000U, 0x11000000U)) { // ADD/SUB immediate W/X
     const bool is64 = (insn >> 31) != 0;
     const bool sub = (insn & (1U << 30)) != 0;
