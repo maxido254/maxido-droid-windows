@@ -188,7 +188,7 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
             .Some(off) => off,
             .None => return ERR_MEMORY,
         }
-        let mut value = 0u64
+        let value = 0u64
         if load {
             for i in 0u64..bytes { value = value | (memory[data_off + i].to_u64() << (i.to_u32() * 8u32)) }
             reg_write(mut state, rd, value, size_log2 == 3u32, false)
