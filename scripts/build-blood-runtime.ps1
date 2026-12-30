@@ -23,10 +23,15 @@ $dll = Join-Path $OutDir "atl_blood_runtime.dll"
 Write-Host "Blood compiler: $blood"
 & $blood --version
 if ($LASTEXITCODE -ne 0) { throw "Blood compiler version check failed" }
-& $blood test $package
-if ($LASTEXITCODE -ne 0) { throw "Blood runtime package tests failed" }
-& $blood build $package --emit cdylib --target windows-x64 --emit-header $header -o $dll
-if ($LASTEXITCODE -ne 0) { throw "Blood runtime DLL build failed" }
+Push-Location $package
+try {
+    & $blood test
+    if ($LASTEXITCODE -ne 0) { throw "Blood runtime package tests failed" }
+    & $blood build . --emit cdylib --target windows-x64 --emit-header $header -o $dll
+    if ($LASTEXITCODE -ne 0) { throw "Blood runtime DLL build failed" }
+} finally {
+    Pop-Location
+}
 if (-not (Test-Path $dll)) { throw "Blood runtime DLL was not produced: $dll" }
 if (-not (Test-Path $header)) { throw "Blood runtime C header was not produced: $header" }
 if (-not $SkipHostSmoke) {
