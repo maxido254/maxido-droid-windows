@@ -121,9 +121,9 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 - CI is configured to build the Blood DLL, compile the native loader and execute
   a Windows C ABI smoke test. Windows CI run
   [52714352584](https://github.com/maxido254/maxido-droid-windows/actions/runs/52714352584)
-  completed successfully: Blood 0.0.26 ran 2/2 package tests, built the DLL and
-  generated header, and the C++ host loaded the DLL and passed the ARM64 execution
-  smoke test. The host adapter also passed its `CpuState` conversion checks.
+  completed successfully: Blood 0.0.26 ran 4/4 package tests, built the DLL and
+  generated header, and the C++ host loaded the DLL, passed the `CpuState` adapter
+  checks, and matched the C++ reference interpreter on the differential smoke case.
 
 This is a real Blood implementation milestone, not a claim that the Android
 translation layer or APK execution is complete.
