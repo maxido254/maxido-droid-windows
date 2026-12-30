@@ -93,6 +93,7 @@ if (-not $SkipHostSmoke) {
         $writer.Write([UInt64]12)
         $writer.Write([UInt64]4096)
         $writer.Write([UInt64]4096)
+        while ($stream.Position -lt 0x1000) { $writer.Write([byte]0) }
         $writer.Write([byte[]](0x40, 0x05, 0x80, 0xD2, 0x01, 0x20, 0x10, 0x91, 0x01, 0x00, 0x00, 0xD4))
     } finally {
         $writer.Dispose()
