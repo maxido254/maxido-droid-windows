@@ -310,9 +310,17 @@ int main() {
     };
     const unsigned register_ids[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
     for (std::size_t i = 0; i < std::size(expected_registers); ++i) {
-      require(extended_integer_cpu.x[register_ids[i]] == expected_registers[i],
+      const auto reg = register_ids[i];
+      if (extended_integer_cpu.x[reg] != expected_registers[i] ||
+          extended_integer_reference.state().x[reg] != expected_registers[i]) {
+        std::cerr << "extended instruction mismatch: x" << reg
+                  << " Blood=" << extended_integer_cpu.x[reg]
+                  << " C++=" << extended_integer_reference.state().x[reg]
+                  << " expected=" << expected_registers[i] << '\\n';
+      }
+      require(extended_integer_cpu.x[reg] == expected_registers[i],
               "Blood extended ARM64 integer instruction known-answer mismatch");
-      require(extended_integer_reference.state().x[register_ids[i]] == expected_registers[i],
+      require(extended_integer_reference.state().x[reg] == expected_registers[i],
               "C++ reference extended ARM64 integer instruction known-answer mismatch");
     }
     require(extended_integer_cpu.n == extended_integer_reference.state().n &&
