@@ -126,3 +126,12 @@ in this session.
 - Blood 0.0.26 push run `53181733130` and PR run `53181739114`: 14/14 package tests passed, DLL/header built, and the host C ABI differential test passed for logical-immediate operations.
 - Windows-native MSVC run `53181678996`: all targets built; CTest reported 17 passed and one intentionally skipped (18 total, zero failures). Python unit tests passed 16/16 with the JDK 17 workflow setup. General workflow `53181733027` passed.
 - Limits remain: the x64 JIT falls back to the C++ interpreter for logical-immediate operations; Blood remains an interpreter DLL, and Android ART/JNI/Bionic/syscall/complete linker/Binder integration and a real APK launch are still absent.
+
+## 2027-01-01 — ARM64 extended-register ADD/SUB
+
+- Added AArch64 extended-register ADD/SUB W/X forms in the C++ reference interpreter and Blood interpreter, supporting UXTB/UXTH/UXTW/UXTX and SXTB/SXTH/SXTW/SXTX extension, optional left shifts up to four, and NZCV-setting variants.
+- Preserved the architectural SP rules for the extended-register class: SP is permitted as the left and destination register when flags are not written; Rm remains the zero register when encoded as 31.
+- Added known-answer tests covering UXTW, SXTW #2, UXTB #1, SXTH, W-width flags, SP update and rejection of an invalid shift. Added x64 JIT fallback and actual Blood DLL-vs-C++ state/NZCV/PC/retired-count differential tests.
+- Blood push run `53182249087` and PR run `53182254260`: 14/14 package tests passed; DLL/header built; Blood DLL C ABI differential suite and synthetic ET_DYN/JIT smoke tests passed.
+- Windows-native MSVC run `53182249066`: all targets built; CTest reported 17 passed and one intentionally skipped (18 total, zero failures); Python suite passed 16/16 with Temurin JDK 17. General test run `53182249068` passed.
+- Limits remain: the x64 JIT uses its tested interpreter fallback for extended-register ADD/SUB; Blood remains a bounded interpreter DLL; ART/JNI/Bionic/syscall/complete Android linker/Binder integration remains incomplete. No real APK launch is claimed.
