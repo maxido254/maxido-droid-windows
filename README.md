@@ -87,7 +87,7 @@ The script runs the Blood package tests, builds `atl_blood_runtime.dll` and its 
 The DLL is not automatically used by `apk-run` to launch APKs. A separate `arm64-elf-run` diagnostic maps an AArch64 ET_DYN image with the existing ELF loader, initializes a bounded guest stack, and executes its entry point through Blood or the x64 JIT:
 
 ```powershell
-.\build\windows-native\Release\arm64-elf-run.exe .\libguest.so .\build\blood-runtime\atl_blood_runtime.dll 1000000
+.\build\windows-native\Release\arm64-elf-run.exe .\libguest.so .\build\blood-runtime\atl_blood_runtime.dll --linux-syscalls 1000000
 ```
 
 This path rejects non-AArch64 images, missing entry points and unresolved dynamic symbols. By default, SVC/BRK stop at the host boundary. The explicit `--linux-syscalls` mode handles only a diagnostic AArch64 Linux subset: `write` to stdout/stderr, `getpid`, `gettid`, `clock_gettime` for realtime/monotonic clocks, `getrandom`, `exit` and `exit_group`; unsupported calls return `-ENOSYS`. It does not implement guest `read`/file descriptors, `brk`/`mmap`/`mprotect`, futexes, signals, process/thread creation, Android-specific syscalls, memory-page permissions or Bionic. This is not a kernel or security sandbox. Shared libraries without an executable entry point still require a real Android linker/JNI loader.
