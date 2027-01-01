@@ -106,3 +106,13 @@ in this session.
 - Blood Windows x64 CI (push run 53172858641 and PR run 53172864701): 14/14 package tests passed; Blood DLL/header built; C ABI/adapter/differential smoke passed; synthetic ET_DYN and x64 JIT smoke checks passed.
 - Windows-native MSVC x64 workflow (run 53172722672): build passed; CTest 18/18 passed; Python unit suite 16/16 passed. General test workflow 53172858644 passed 16 Python/Dex tests.
 - Limits remain: the Blood DLL is an interpreter, the x64 JIT covers only a subset and falls back for unsupported operations, the ELF runner stops at the SVC host boundary, and the Blood backend is not wired into ART/JNI APK native-library loading. No real Android APK launch or Windows ART execution is claimed.
+
+## 2027-01-01 — ARM64 integer data-processing expansion
+
+- Added CSEL/CSINC/CSINV/CSNEG, MADD/MSUB, UDIV/SDIV and LSLV/LSRV/ASRV/RORV to the Blood interpreter and C++ reference interpreter.
+- Added known-answer tests for conditional-select results, 32-bit signed/unsigned division, divide-by-zero behavior, multiply-accumulate and 64-bit RORV wraparound.
+- Added a Windows x64 JIT fallback regression for the same instruction families; these operations currently route one instruction at a time through the tested C++ reference interpreter rather than being emitted as native x64.
+- Blood push/PR CI on code head `cdd2e40`: 14/14 Blood package tests passed; Windows Blood DLL build, C ABI host differential tests, synthetic ET_DYN execution and JIT smoke passed.
+- Windows-native MSVC build on `cdd2e40`: all targets compiled; CTest reported 17 passed, 1 intentionally skipped (18 total, 0 failed). The Python smoke step exposed the runner selecting JDK 8, which does not support the `javac --release` option.
+- Pinned Temurin JDK 17 in both Windows workflows. The follow-up general test run `53180912395` passed; the native MSVC workflow is rebuilding with this explicit JDK setup.
+- Limits remain: Blood is a bounded interpreter DLL, the x64 JIT emits only a subset and falls back for unsupported operations, the ELF runner stops at the SVC host boundary, and ART/JNI/Bionic/syscall/Binder integration remains incomplete. No real Android APK launch is claimed.
