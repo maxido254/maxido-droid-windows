@@ -125,19 +125,19 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 - The C++ interpreter remains the reference path. The Blood backend is not yet
   selected by `apk-run` or integrated with Android's JNI `dlopen`/native-library lifecycle.
 - Latest Blood Windows x64 push run
-  [53181733130](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181733130)
+  [53182249087](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182249087)
   and PR run
-  [53181739114](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181739114)
-  succeeded: all 14 Blood package tests passed, the DLL and generated header were
-  built, the C ABI host differential test exercised the logical-immediate masks,
-  and the synthetic ET_DYN / x64 JIT smoke checks passed.
+  [53182254260](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182254260)
+  succeeded: all 14 Blood package tests passed; DLL/header built; C ABI differential
+  tests cover logical-immediate and extended-register arithmetic; synthetic ET_DYN
+  and x64 JIT smoke checks passed.
 - Windows-native MSVC run
-  [53181678996](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181678996)
+  [53182249066](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182249066)
   succeeded: all native targets compiled, 17 CTest entries passed and one Blood DLL
-  test was intentionally skipped (18 total, zero failures). The Temurin JDK 17
-  setup allowed the Java runtime-identity smoke test to pass; Python unit tests
-  passed 16/16. The general workflow also passed:
-  [53181733027](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181733027).
+  test was intentionally skipped (18 total, zero failures). Python unit tests passed
+  16/16 with Temurin JDK 17. General workflow
+  [53182249068](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182249068)
+  passed.
 
 This is a real Blood implementation milestone, not a claim that the Android
 translation layer or APK execution is complete.
