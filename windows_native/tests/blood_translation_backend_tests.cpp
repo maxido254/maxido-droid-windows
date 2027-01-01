@@ -278,6 +278,65 @@ int main() {
             test_branch_reference.state().pc == test_branch_cpu.pc,
             "Blood and C++ TBZ/TBNZ control-flow states diverged");
 
+
+    // Actual Blood DLL differential test for conditional select, data-processing
+    // two-source operations and multiply-accumulate instructions.
+    constexpr std::uint64_t extended_integer_base = base + 0x4000;
+    std::vector<std::uint8_t> extended_integer_memory(128, 0);
+    const std::uint32_t extended_integer_ops[] = {
+      0xF100001Fu, 0xD2800101u, 0xD2800042u, 0x9A820023u, 0x9A821424u,
+      0xDA820025u, 0xDA821426u, 0x9AC20827u, 0x9AC20C28u, 0x9AC22029u,
+      0x9AC2242Au, 0x9AC2282Bu, 0x9AC22C2Cu, 0x9B020C2Du, 0x9B028C2Eu,
+      0x5280000Fu, 0x510021EFu, 0x1AC20DF0u, 0x1AC209F1u, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(extended_integer_ops); ++i)
+      put32(extended_integer_memory, i * 4, extended_integer_ops[i]);
+    auto extended_integer_reference_memory = extended_integer_memory;
+    atl::arm64::Interpreter extended_integer_reference(extended_integer_base, extended_integer_reference_memory);
+    const auto extended_integer_reference_result = extended_integer_reference.run(32);
+    atl::arm64::CpuState extended_integer_cpu{};
+    extended_integer_cpu.pc = extended_integer_base;
+    const auto extended_integer_result = backend.run(extended_integer_cpu, extended_integer_memory,
+                                                      extended_integer_base, 32);
+    require(extended_integer_result.halted && extended_integer_reference_result.halted &&
+            extended_integer_result.instructions == 20 &&
+            extended_integer_result.instructions == extended_integer_reference_result.instructions,
+            "Blood conditional-select/multiply/divide/variable-shift sequence did not retire 20 instructions");
+    const std::uint64_t expected_registers[] = {
+      8u, 3u, 8u, 0xfffffffffffffffeull, 4u, 4u, 32u, 2u, 2u,
+      0x2000000000000002ull, 24u, 0xfffffffffffffff8ull,
+      0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull
+    };
+    const unsigned register_ids[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+    for (std::size_t i = 0; i < std::size(expected_registers); ++i) {
+      require(extended_integer_cpu.x[register_ids[i]] == expected_registers[i],
+              "Blood extended ARM64 integer instruction known-answer mismatch");
+      require(extended_integer_reference.state().x[register_ids[i]] == expected_registers[i],
+              "C++ reference extended ARM64 integer instruction known-answer mismatch");
+    }
+    require(extended_integer_cpu.n == extended_integer_reference.state().n &&
+            extended_integer_cpu.z == extended_integer_reference.state().z &&
+            extended_integer_cpu.c == extended_integer_reference.state().c &&
+            extended_integer_cpu.v == extended_integer_reference.state().v &&
+            extended_integer_cpu.pc == extended_integer_reference.state().pc &&
+            extended_integer_cpu.instructions_executed == extended_integer_reference.state().instructions_executed,
+            "Blood and C++ extended ARM64 integer state diverged");
+
+    std::vector<std::uint8_t> divide_zero_memory(16, 0);
+    put32(divide_zero_memory, 0, 0x9AC20820u); // UDIV X0, X1, X2
+    put32(divide_zero_memory, 4, 0xD4000001u);
+    atl::arm64::CpuState divide_zero_cpu{};
+    divide_zero_cpu.pc = base + 0x5000;
+    divide_zero_cpu.x[1] = 99;
+    auto divide_zero_reference_memory = divide_zero_memory;
+    atl::arm64::Interpreter divide_zero_reference(base + 0x5000, divide_zero_reference_memory);
+    divide_zero_reference.state().x[1] = 99;
+    const auto divide_zero_result = backend.run(divide_zero_cpu, divide_zero_memory, base + 0x5000, 4);
+    const auto divide_zero_expected = divide_zero_reference.run(4);
+    require(divide_zero_result.halted && divide_zero_expected.halted &&
+            divide_zero_cpu.x[0] == 0 && divide_zero_reference.state().x[0] == 0,
+            "Blood and C++ divide-by-zero behavior diverged");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
