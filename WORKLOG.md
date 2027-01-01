@@ -144,3 +144,12 @@ in this session.
 - Blood push run `53183151929` and PR run `53183156698`: 14/14 package tests passed, DLL/header built, and the host C ABI differential sequence passed.
 - Windows-native MSVC run `53183151967`: all native targets built; CTest reported 17 passed and one intentionally skipped (18 total, zero failures); the ARM64 reference interpreter and x64 JIT tests passed; Python suite passed 16/16 with Temurin JDK 17. General workflow `53183151875` passed.
 - The decoder also validates reserved low bits for ADC/SBC; malformed encodings fail closed. Limits remain: the x64 JIT uses interpreter fallback for these families; bitfield/SIMD/FP/atomic instructions, Android syscalls, Bionic/ART/JNI, full linker and Binder integration remain incomplete. No real APK launch is claimed.
+
+## 2027-01-01 — Bounded AArch64 Linux SVC host bridge
+
+- Added a separate `LinuxSyscallDispatcher` for the diagnostic ELF runner; it services only AArch64 Linux syscall numbers for stdout/stderr `write`, `getpid`, `gettid`, realtime/monotonic `clock_gettime`, host-OS `getrandom`, `exit` and `exit_group`.
+- Guest pointers and lengths are range-checked against the mapped guest memory span; transfers are capped at 1 MiB; unsupported file descriptors, clocks, or syscall numbers return Linux-style negative errno values, including `-ENOSYS`.
+- `arm64-elf-run` keeps stop-at-SVC/BRK behavior by default. The explicit `--linux-syscalls` option recognizes SVC #0, dispatches the call, restores the guest running state, and resumes at the already advanced PC. Exit syscalls propagate the guest exit code to the host process.
+- Windows Blood/JIT smoke test runs a synthetic AArch64 ET_DYN with `MOVZ X8,#93; MOVZ X0,#0; SVC #0`. Both Blood and x64 JIT retired three guest instructions and exited with status 0. Blood push `53184315245` and PR `53184320798` passed; Blood package tests were 14/14 and host C ABI differential tests passed.
+- Windows MSVC run `53184315243` passed all native targets and CTest: 18 passed, one Blood DLL entry intentionally skipped (19 total, zero failures). `arm64-linux-syscall-tests`, ARM64 interpreter and x64 JIT tests passed; Python suite passed 16/16. General workflow `53184315233` passed.
+- This subset is intentionally not described as Android syscall emulation. Missing calls include read/open/close, `brk`/`mmap`/`mprotect`, futex, signals, ioctl, sockets, thread/process creation and the broader Bionic/kernel contract. No ART, JNI native library loading, Binder driver or APK launch is provided.
