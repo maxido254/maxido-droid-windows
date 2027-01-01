@@ -70,6 +70,7 @@ int main(){
       0xF100001Fu, // CMP X0, #0 => Z=1, C=1
       0xD2800101u, // MOVZ X1, #8
       0xD2800042u, // MOVZ X2, #2
+      0xD2800032u, // MOVZ X18, #1
       0x9A820023u, // CSEL X3, X1, X2, EQ
       0x9A821424u, // CSINC X4, X1, X2, NE
       0xDA820025u, // CSINV X5, X1, X2, EQ
@@ -79,7 +80,7 @@ int main(){
       0x9AC22029u, // LSLV X9, X1, X2
       0x9AC2242Au, // LSRV X10, X1, X2
       0x9AC2282Bu, // ASRV X11, X1, X2
-      0x9AC22C2Cu, // RORV X12, X1, X2
+      0x9AC22E4Cu, // RORV X12, X18, X2
       0x9B020C2Du, // MADD X13, X1, X2, X3
       0x9B028C2Eu, // MSUB X14, X1, X2, X3
       0x5280000Fu, // MOVZ W15, #0
@@ -94,12 +95,12 @@ int main(){
     const auto extended_integer_result = extended_integer_cpu.run(32);
     const std::uint64_t known[] = {
       8u, 3u, 8u, 0xfffffffffffffffeull, 4u, 4u, 32u, 2u, 2u,
-      0x2000000000000002ull, 24u, 0xfffffffffffffff8ull,
-      0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull
+      0x4000000000000000ull, 24u, 0xfffffffffffffff8ull,
+      0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull, 1u
     };
-    const unsigned registers[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
-    require(extended_integer_result.halted && extended_integer_result.instructions == 20,
-            "extended ARM64 integer sequence did not retire 20 instructions");
+    const unsigned registers[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18};
+    require(extended_integer_result.halted && extended_integer_result.instructions == 21,
+            "extended ARM64 integer sequence did not retire 21 instructions");
     for (std::size_t i = 0; i < std::size(known); ++i)
       require(extended_integer_cpu.state().x[registers[i]] == known[i],
               "extended ARM64 integer instruction known-answer mismatch");
