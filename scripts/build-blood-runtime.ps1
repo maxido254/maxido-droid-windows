@@ -93,7 +93,7 @@ if (-not $SkipHostSmoke) {
         $writer.Write([UInt64]0x1000)
         $writer.Write([UInt64]0x1000)
         $writer.Write([UInt64]0)
-        $writer.Write([UInt64]12)
+        $writer.Write([UInt64]56)       # 14 AArch64 instructions
         $writer.Write([UInt64]4096)
         $writer.Write([UInt64]4096)
         while ($stream.Position -lt 0x1000) { $writer.Write([byte]0) }
