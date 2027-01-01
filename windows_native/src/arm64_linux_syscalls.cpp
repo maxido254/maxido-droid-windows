@@ -28,6 +28,9 @@ constexpr std::int64_t kEbadf = 9;
 constexpr std::int64_t kEfault = 14;
 constexpr std::int64_t kEio = 5;
 constexpr std::int64_t kEnosys = 38;
+constexpr std::int64_t kEnomem = 12;
+constexpr std::uint64_t kGuestPageSize = 4096;
+constexpr std::uint64_t kMaxMmapBytes = 32ULL * 1024ULL * 1024ULL;
 
 bool guest_range(std::span<std::uint8_t> memory, std::uint64_t base,
                  std::uint64_t address, std::uint64_t length,
@@ -95,11 +98,15 @@ std::int64_t fill_random(std::span<std::uint8_t> destination) {
 }
 }  // namespace
 
-LinuxSyscallDispatcher::LinuxSyscallDispatcher(WriteSink write_sink)
-    : write_sink_(write_sink ? std::move(write_sink) : WriteSink(host_write)) {}
+LinuxSyscallDispatcher::LinuxSyscallDispatcher(WriteSink write_sink,
+                                               LinuxSyscallMemoryLayout memory_layout)
+    : write_sink_(write_sink ? std::move(write_sink) : WriteSink(host_write)),
+      memory_layout_(memory_layout),
+      current_brk_(memory_layout.heap_begin),
+      next_mmap_(memory_layout.mmap_begin) {}
 
 LinuxSyscallResult LinuxSyscallDispatcher::dispatch(
-    CpuState& cpu, std::span<std::uint8_t> guest_memory, std::uint64_t guest_base) const {
+    CpuState& cpu, std::span<std::uint8_t> guest_memory, std::uint64_t guest_base) {
   const std::uint64_t number = cpu.x[8];
   std::int64_t result = -kEnosys;
   LinuxSyscallResult outcome{};
@@ -161,6 +168,105 @@ LinuxSyscallResult LinuxSyscallDispatcher::dispatch(
       store_u64(guest_memory, offset, static_cast<std::uint64_t>(seconds.count()));
       store_u64(guest_memory, offset + 8, static_cast<std::uint64_t>(nanoseconds.count()));
       result = 0;
+      break;
+    }
+    case 214: { // brk(new_break)
+      const auto requested = cpu.x[0];
+      if (memory_layout_.heap_begin == 0 || memory_layout_.heap_end <= memory_layout_.heap_begin) {
+        result = -kEnomem;
+        break;
+      }
+      if (requested == 0) {
+        result = static_cast<std::int64_t>(current_brk_);
+        break;
+      }
+      if (requested < memory_layout_.heap_begin || requested > memory_layout_.heap_end) {
+        // Linux brk reports the current break on allocation failure.
+        result = static_cast<std::int64_t>(current_brk_);
+        break;
+      }
+      std::size_t old_offset = 0;
+      std::size_t new_offset = 0;
+      const auto clear_begin = std::min(current_brk_, requested);
+      const auto clear_end = std::max(current_brk_, requested);
+      if (!guest_range(guest_memory, guest_base, clear_begin, clear_end - clear_begin, old_offset) ||
+          !guest_range(guest_memory, guest_base, clear_end, 0, new_offset)) {
+        result = static_cast<std::int64_t>(current_brk_);
+        break;
+      }
+      if (requested > current_brk_)
+        std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset),
+                  guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset + (requested - current_brk_)), 0);
+      else if (requested < current_brk_)
+        std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset),
+                  guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset + (current_brk_ - requested)), 0);
+      current_brk_ = requested;
+      result = static_cast<std::int64_t>(current_brk_);
+      break;
+    }
+    case 215: { // munmap(address, length) — exact whole diagnostic mappings only.
+      const auto address = cpu.x[0];
+      const auto length = cpu.x[1];
+      if (length == 0 || (address % kGuestPageSize) != 0) {
+        result = -kEinval;
+        break;
+      }
+      std::size_t offset = 0;
+      if (!guest_range(guest_memory, guest_base, address, length, offset)) {
+        result = -kEfault;
+        break;
+      }
+      const auto mapping = std::find_if(mappings_.begin(), mappings_.end(),
+          [address, length](const Mapping& item) {
+            return item.active && item.address == address && item.size == length;
+          });
+      if (mapping == mappings_.end()) {
+        result = -kEinval;
+        break;
+      }
+      std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(offset),
+                guest_memory.begin() + static_cast<std::ptrdiff_t>(offset + static_cast<std::size_t>(length)), 0);
+      mapping->active = false;
+      result = 0;
+      break;
+    }
+    case 222: { // mmap(addr, length, prot, flags, fd, offset) — anonymous/private only.
+      const auto requested_address = cpu.x[0]; // Advisory hint; never honored as MAP_FIXED.
+      const auto length = cpu.x[1];
+      const auto protection = cpu.x[2];
+      const auto flags = cpu.x[3];
+      const auto fd = cpu.x[4];
+      const auto file_offset = cpu.x[5];
+      (void)requested_address;
+      if (length == 0 || length > kMaxMmapBytes ||
+          protection > 7 || flags != 0x22 || fd != std::numeric_limits<std::uint64_t>::max() ||
+          file_offset != 0) {
+        result = -kEinval;
+        break;
+      }
+      if (memory_layout_.mmap_begin == 0 || memory_layout_.mmap_end <= memory_layout_.mmap_begin) {
+        result = -kEnomem;
+        break;
+      }
+      if (length > std::numeric_limits<std::uint64_t>::max() - (kGuestPageSize - 1)) {
+        result = -kEinval;
+        break;
+      }
+      const auto rounded = (length + kGuestPageSize - 1) & ~(kGuestPageSize - 1);
+      if (next_mmap_ > memory_layout_.mmap_end || rounded > memory_layout_.mmap_end - next_mmap_) {
+        result = -kEnomem;
+        break;
+      }
+      std::size_t offset = 0;
+      if (!guest_range(guest_memory, guest_base, next_mmap_, rounded, offset)) {
+        result = -kEfault;
+        break;
+      }
+      std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(offset),
+                guest_memory.begin() + static_cast<std::ptrdiff_t>(offset + static_cast<std::size_t>(rounded)), 0);
+      mappings_.push_back(Mapping{next_mmap_, rounded, true});
+      result = static_cast<std::int64_t>(next_mmap_);
+      next_mmap_ += rounded;
       break;
     }
     case 172: // getpid
