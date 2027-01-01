@@ -429,6 +429,45 @@ int main() {
             extended_register_cpu.instructions_executed == extended_register_reference.state().instructions_executed,
             "Blood extended-register arithmetic diverged from C++ reference");
 
+    // Blood DLL differential test for ADC/ADCS/SBC/SBCS carry propagation.
+    constexpr std::uint64_t carry_arithmetic_base = base + 0x8000;
+    std::vector<std::uint8_t> carry_arithmetic_memory(24, 0);
+    const std::uint32_t carry_arithmetic_ops[] = {
+      0x9A020020u, 0xBA050083u, 0xDA0800E6u, 0x7A0B0149u, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(carry_arithmetic_ops); ++i)
+      put32(carry_arithmetic_memory, i * 4, carry_arithmetic_ops[i]);
+    auto carry_reference_memory = carry_arithmetic_memory;
+    atl::arm64::Interpreter carry_reference(carry_arithmetic_base, carry_reference_memory);
+    atl::arm64::CpuState carry_cpu{};
+    carry_cpu.pc = carry_arithmetic_base;
+    carry_reference.state().c = true;
+    carry_cpu.c = true;
+    for (auto* state : {&carry_reference.state(), &carry_cpu}) {
+      state->x[1] = 1u;
+      state->x[2] = 2u;
+      state->x[4] = 0x7FFFFFFFFFFFFFFFull;
+      state->x[5] = 0u;
+      state->x[7] = 10u;
+      state->x[8] = 3u;
+      state->x[10] = 0u;
+      state->x[11] = 0u;
+    }
+    const auto carry_expected = carry_reference.run(8);
+    const auto carry_result = backend.run(carry_cpu, carry_arithmetic_memory, carry_arithmetic_base, 8);
+    require(carry_result.halted && carry_expected.halted &&
+            carry_result.instructions == 5 && carry_result.instructions == carry_expected.instructions &&
+            carry_cpu.x[0] == 4u &&
+            carry_cpu.x[3] == 0x8000000000000000ull &&
+            carry_cpu.x[6] == 6u && carry_cpu.x[9] == 0xFFFFFFFFu &&
+            carry_cpu.n == carry_reference.state().n &&
+            carry_cpu.z == carry_reference.state().z &&
+            carry_cpu.c == carry_reference.state().c &&
+            carry_cpu.v == carry_reference.state().v &&
+            carry_cpu.pc == carry_reference.state().pc &&
+            carry_cpu.instructions_executed == carry_reference.state().instructions_executed,
+            "Blood ADC/SBC carry propagation diverged from C++ reference");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
