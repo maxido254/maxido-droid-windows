@@ -55,28 +55,28 @@ int main() {
   cpu.x[0] = 3;
   cpu.x[1] = base + 16;
   cpu.x[2] = 5;
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(signed_x0(cpu) == -9, "write to an unsupported descriptor should return EBADF");
 
   cpu.x[8] = 64;
   cpu.x[0] = 1;
   cpu.x[1] = base + memory.size() - 2;
   cpu.x[2] = 8;
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(signed_x0(cpu) == -14, "out-of-range write buffer should return EFAULT");
 
   cpu.x[8] = 172; // getpid
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(cpu.x[0] > 0, "getpid should return the host process id");
 
   cpu.x[8] = 178; // gettid
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(cpu.x[0] > 0, "gettid should return a nonzero host thread id");
 
   cpu.x[8] = 113; // clock_gettime(CLOCK_REALTIME)
   cpu.x[0] = 0;
   cpu.x[1] = base + 64;
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   const auto nanoseconds = read_u64(memory, 72);
   require(signed_x0(cpu) == 0 && nanoseconds < 1000000000ULL,
           "clock_gettime should write a valid 64-bit timespec");
@@ -84,18 +84,18 @@ int main() {
   cpu.x[8] = 113;
   cpu.x[0] = 99;
   cpu.x[1] = base + 64;
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(signed_x0(cpu) == -22, "unknown clock ids should return EINVAL");
 
   cpu.x[8] = 278; // getrandom
   cpu.x[0] = base + 128;
   cpu.x[1] = 32;
   cpu.x[2] = 0;
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(signed_x0(cpu) == 32, "getrandom should fill a bounded guest buffer");
 
   cpu.x[8] = 9999;
-  dispatcher.dispatch(cpu, memory, base);
+  (void)dispatcher.dispatch(cpu, memory, base);
   require(signed_x0(cpu) == -38, "unknown syscall should fail with ENOSYS");
 
   cpu.x[8] = 94; // exit_group
