@@ -111,7 +111,7 @@ int main() {
     put32(branch_fallback_memory, 12, 0xD2800021u); // MOVZ X1, #1 (skipped)
     put32(branch_fallback_memory, 16, 0x36000042u); // TBZ X2, #0, +8 (taken)
     put32(branch_fallback_memory, 20, 0xD2800063u); // MOVZ X3, #1 (skipped)
-    put32(branch_fallback_memory, 24, 0x370800E0u); // TBNZ X0, #1, +8 (taken)
+    put32(branch_fallback_memory, 24, 0x37080040u); // TBNZ X0, #1, +8 (taken)
     put32(branch_fallback_memory, 28, 0xD2800084u); // MOVZ X4, #1 (skipped)
     put32(branch_fallback_memory, 32, 0xD2800045u); // MOVZ X5, #2
     put32(branch_fallback_memory, 36, 0xD4000001u); // SVC
