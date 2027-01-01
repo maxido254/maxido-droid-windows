@@ -92,12 +92,33 @@ int main(int argc, char** argv) {
     if (!image.unresolved_symbols.empty())
       throw std::runtime_error("ELF has unresolved dynamic symbols; Android linker namespace/dependency resolution is not available");
 
+    constexpr std::uint64_t kPageSize = 4096ULL;
+    constexpr std::uint64_t kHeapBytes = 8ULL * 1024ULL * 1024ULL;
+    constexpr std::uint64_t kMmapBytes = 32ULL * 1024ULL * 1024ULL;
     constexpr std::uint64_t kStackBytes = 8ULL * 1024ULL * 1024ULL;
-    if (image.memory.size() > std::numeric_limits<std::size_t>::max() - kStackBytes)
-      throw std::runtime_error("ELF plus guest stack exceeds host addressable memory");
-    image.memory.resize(image.memory.size() + static_cast<std::size_t>(kStackBytes), 0);
+    const auto image_bytes = static_cast<std::uint64_t>(image.memory.size());
+    if (image_bytes > std::numeric_limits<std::uint64_t>::max() - (kPageSize - 1))
+      throw std::runtime_error("ELF image size overflow");
+    const auto heap_offset = (image_bytes + kPageSize - 1) & ~(kPageSize - 1);
+    if (heap_offset > std::numeric_limits<std::uint64_t>::max() - kHeapBytes)
+      throw std::runtime_error("guest heap reservation overflow");
+    const auto mmap_offset = heap_offset + kHeapBytes;
+    if (mmap_offset > std::numeric_limits<std::uint64_t>::max() - kMmapBytes)
+      throw std::runtime_error("guest mmap reservation overflow");
+    const auto stack_offset = mmap_offset + kMmapBytes;
+    if (stack_offset > std::numeric_limits<std::uint64_t>::max() - kStackBytes ||
+        stack_offset + kStackBytes > std::numeric_limits<std::size_t>::max())
+      throw std::runtime_error("guest address reservations exceed host addressable memory");
+    image.memory.resize(static_cast<std::size_t>(stack_offset + kStackBytes), 0);
     const auto guest_end = image.guest_base + image.memory.size();
     if (guest_end < image.guest_base) throw std::runtime_error("guest address space overflow");
+
+    const atl::arm64::LinuxSyscallMemoryLayout syscall_layout{
+      image.guest_base + heap_offset,
+      image.guest_base + mmap_offset,
+      image.guest_base + mmap_offset,
+      image.guest_base + stack_offset
+    };
 
     atl::arm64::CpuState cpu{};
     cpu.pc = image.entry_point;
@@ -111,7 +132,7 @@ int main(int argc, char** argv) {
     atl::arm64::X64Jit jit;
     atl::blood::TranslationBackend backend;
     if (!use_jit) backend.load(blood_path);
-    atl::arm64::LinuxSyscallDispatcher syscall_dispatcher;
+    atl::arm64::LinuxSyscallDispatcher syscall_dispatcher({}, syscall_layout);
 
     std::uint64_t total_instructions = 0;
     atl::arm64::RunResult result{};
