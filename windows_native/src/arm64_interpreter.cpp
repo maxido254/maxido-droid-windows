@@ -261,7 +261,7 @@ void Interpreter::step() {
       state_.c = false;
       state_.v = false;
     }
-  } else if (matches(insn, 0x1FE00000U, 0x1A000000U)) { // ADC / ADCS / SBC / SBCS
+  } else if (matches(insn, 0x1FE0FC00U, 0x1A000000U)) { // ADC / ADCS / SBC / SBCS
     const bool is64 = (insn >> 31) != 0;
     const bool sub = (insn & (1U << 30)) != 0;
     const bool set_flags = (insn & (1U << 29)) != 0;
