@@ -9,7 +9,8 @@
 | 1. Actual ART runtime on Windows | `ArtRuntimeHost` loads a separately supplied DLL exporting `AtlGetArtBridgeV1`; mock-module lifecycle tests pass. | No actual ART source/port or `atl_art_runtime.dll`; no verified ART `Hello` on Windows. |
 | 2. JNI implementation | `JniInvocation` resolves/calls `JNI_CreateJavaVM` and `JNI_GetCreatedJavaVMs`; mock tests verify the ABI. | No ART-provided `JNIEnv`/`JavaVM` function tables, native-method registration, JNI refs/exception/thread semantics or Android native library binding. |
 | 3. Android ELF linker/relocations | Bounded ELF64 ET_DYN image mapper; limited AArch64/x86_64 RELA relocations; DT_NEEDED and SONAME metadata. | Full symbol/hash/version resolution, dependency graph, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind, full relocation matrix and code execution are missing. |
-| 4. ARM64 instruction translation | Reference C++ interpreter plus a separate Blood 0.0.26 interpreter DLL, versioned C ABI loader and `CpuState` adapter. Blood implements MOVZ/MOVK; ADD/SUB immediate and shifted-register arithmetic with NZCV; AND/ORR/EOR and inverted logical shifted-register forms (including ANDS/BICS); CSEL/CSINC/CSINV/CSNEG; MADD/MSUB; UDIV/SDIV; LSLV/LSRV/ASRV/RORV; B/BL, B.cond, BR/RET, CBZ/CBNZ, TBZ/TBNZ, ADR/ADRP, scalar unsigned-offset LDR/STR (8/16/32/64-bit), NOP and SVC/BRK. A Windows x64 runtime basic-block JIT emits native x64 for NOP, MOVZ/MOVK, non-flag-setting ADD/SUB immediate and shifted-register operations, AND/ORR/EOR shifted-register operations with optional inversion and LSL/LSR/ASR/ROR shifts, ADR/ADRP, B/BL and CBZ/CBNZ; CSEL-family, MADD/MSUB, divide and variable-shift operations, plus other unimplemented instructions, fall back one instruction at a time to the reference interpreter. | Not full AArch64 ISA coverage or a production translator: logical-immediate/bitfield/extended-register arithmetic, SIMD/FP, atomics, system registers, exception delivery, most load/store addressing modes, syscall dispatch, concurrency, persistent block cache and performance validation remain. CSEL-family, MADD/MSUB, divide, variable shifts, B.cond and TBZ/TBNZ currently execute through the JIT's reference-interpreter fallback rather than native x64 emission. Blood backend is not yet wired into APK native-library execution. |
+| 4. ARM64 instruction translation | Reference C++ interpreter plus a separate Blood 0.0.26 interpreter DLL, versioned C ABI loader and `CpuState` adapter. Blood implements MOVZ/MOVK; ADD/SUB immediate and shifted-register arithmetic with NZCV; AND/ORR/EOR and inverted logical shifted-register forms (including ANDS/BICS); CSEL/CSINC/CSINV/CSNEG; MADD/MSUB; UDIV/SDIV; LSLV/LSRV/ASRV/RORV; B/BL, B.cond, BR/RET, CBZ/CBNZ, TBZ/TBNZ, ADR/ADRP, scalar unsigned-offset LDR/STR (8/16/32/64-bit), NOP and SVC/BRK. A Windows x64 runtime basic-block JIT emits native x64 for NOP, MOVZ/MOVK, non-flag-setting ADD/SUB immediate and shifted-register operations, AND/ORR/EOR shifted-register operations with optional inversion and LSL/LSR/ASR/ROR shifts, ADR/ADRP, B/BL and CBZ/CBNZ; ADC/SBC carry-chain, CSEL-family, MADD/MSUB, divide, variable-shift, logical-immediate
+  and extended-register operations, plus other unimplemented instructions, fall back one instruction at a time to the reference interpreter. | Not full AArch64 ISA coverage or a production translator: bitfield operations, SIMD/FP, atomics, system registers, exception delivery, most load/store addressing modes, syscall dispatch, concurrency, persistent block cache and performance validation remain. CSEL-family, MADD/MSUB, divide, variable shifts, B.cond and TBZ/TBNZ currently execute through the JIT's reference-interpreter fallback rather than native x64 emission. Blood backend is not yet wired into APK native-library execution. |
 | 5. Binder and Android system services | Bounded local Parcel + service registry; package, permission, clock, connectivity, input and audio host-local service endpoints. | Not Android Binder driver/protocol or `servicemanager`; no system_server, true PackageManager/ActivityManager, ContentProvider, JobScheduler, notifications, services, broadcasts or full Android framework. |
 | 6. GLES/EGL/Vulkan graphics | Win32 D3D11 surface; optional ANGLE EGL/GLES2 dynamic dispatch; optional Windows Vulkan loader symbol resolver; optional graphics table in ART host ABI. | No Android SurfaceFlinger/gralloc/ANativeWindow, Android EGL extensions, Vulkan Android WSI/ICD translation, buffer/fence synchronization, full GLES/Vulkan extension conformance or ART/app integration. |
 | 7. Android audio and input | XAudio2 PCM16 output queue pump, WASAPI shared-mode microphone capture, RECORD_AUDIO opt-in gate, and Win32 keyboard/mouse/pointer mapping with bridge queues. | Not AudioFlinger/AudioTrack/AudioRecord policy, focus/routing/effects, Android InputDispatcher, IME, multi-window input or end-to-end runtime/UI integration. Windows media sources compile in the Windows CI build; physical audio-device behavior remains unverified. |
@@ -125,18 +126,18 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 - The C++ interpreter remains the reference path. The Blood backend is not yet
   selected by `apk-run` or integrated with Android's JNI `dlopen`/native-library lifecycle.
 - Latest Blood Windows x64 push run
-  [53182249087](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182249087)
+  [53183151929](https://github.com/maxido254/maxido-droid-windows/actions/runs/53183151929)
   and PR run
-  [53182254260](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182254260)
+  [53183156698](https://github.com/maxido254/maxido-droid-windows/actions/runs/53183156698)
   succeeded: all 14 Blood package tests passed; DLL/header built; C ABI differential
-  tests cover logical-immediate and extended-register arithmetic; synthetic ET_DYN
-  and x64 JIT smoke checks passed.
+  tests cover logical-immediate, extended-register and ADC/SBC carry-chain arithmetic;
+  synthetic ET_DYN and x64 JIT smoke checks passed.
 - Windows-native MSVC run
-  [53182249066](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182249066)
+  [53183151967](https://github.com/maxido254/maxido-droid-windows/actions/runs/53183151967)
   succeeded: all native targets compiled, 17 CTest entries passed and one Blood DLL
   test was intentionally skipped (18 total, zero failures). Python unit tests passed
   16/16 with Temurin JDK 17. General workflow
-  [53182249068](https://github.com/maxido254/maxido-droid-windows/actions/runs/53182249068)
+  [53183151875](https://github.com/maxido254/maxido-droid-windows/actions/runs/53183151875)
   passed.
 
 This is a real Blood implementation milestone, not a claim that the Android
