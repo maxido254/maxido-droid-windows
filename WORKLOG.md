@@ -116,3 +116,13 @@ in this session.
 - Windows-native MSVC build on `cdd2e40`: all targets compiled; CTest reported 17 passed, 1 intentionally skipped (18 total, 0 failed). The Python smoke step exposed the runner selecting JDK 8, which does not support the `javac --release` option.
 - Pinned Temurin JDK 17 in both Windows workflows. The follow-up general test run `53180912395` passed. The rerun Windows-native workflow `53180899500` passed the Python 16/16 suite, built all native targets, and passed CTest with 17 passed and one intentionally skipped (18 total, zero failures).
 - Limits remain: Blood is a bounded interpreter DLL, the x64 JIT emits only a subset and falls back for unsupported operations, the ELF runner stops at the SVC host boundary, and ART/JNI/Bionic/syscall/Binder integration remains incomplete. No real Android APK launch is claimed.
+
+## 2027-01-01 — ARM64 logical-immediate bitmasks
+
+- Added AArch64 logical-immediate decoding for AND/ORR/EOR/ANDS to the C++ reference interpreter and Blood ARM64 interpreter.
+- The bitmask decoder derives element size, rejects reserved encodings and invalid 32/64-bit combinations, rotates the selected run of ones within the element, and replicates it across the register width.
+- ANDS logical-immediate updates N/Z and clears C/V as required; ordinary logical-immediate forms preserve NZCV.
+- Added known-answer coverage for replicated/rotated 64-bit masks, 32-bit ANDS flags, and fail-closed handling of a reserved bitmask. Added JIT fallback and actual Blood DLL-vs-C++ differential coverage.
+- Blood 0.0.26 push run `53181733130` and PR run `53181739114`: 14/14 package tests passed, DLL/header built, and the host C ABI differential test passed for logical-immediate operations.
+- Windows-native MSVC run `53181678996`: all targets built; CTest reported 17 passed and one intentionally skipped (18 total, zero failures). Python unit tests passed 16/16 with the JDK 17 workflow setup. General workflow `53181733027` passed.
+- Limits remain: the x64 JIT falls back to the C++ interpreter for logical-immediate operations; Blood remains an interpreter DLL, and Android ART/JNI/Bionic/syscall/complete linker/Binder integration and a real APK launch are still absent.
