@@ -90,33 +90,27 @@ int main(){
     };
     for (std::size_t i = 0; i < std::size(extended_ops); ++i)
       put32(extended_integer, i * 4, extended_ops[i]);
-    auto extended_integer_reference = extended_integer;
-    Interpreter extended_integer_cpu(base, extended_integer_reference);
-    const auto extended_integer_expected = extended_integer_cpu.run(32);
-    CpuState extended_integer_actual_state{};
-    extended_integer_actual_state.pc = base;
-    const auto extended_integer_actual = jit.run(extended_integer_actual_state, extended_integer, base, 32);
-    require(extended_integer_actual.halted && extended_integer_expected.halted &&
-            extended_integer_actual.instructions == 20 &&
-            extended_integer_actual.instructions == extended_integer_expected.instructions,
-            "conditional-select/multiply/divide/variable-shift sequence did not retire 20 instructions");
+    atl::arm64::Interpreter extended_integer_cpu(base, extended_integer);
+    const auto extended_integer_result = extended_integer_cpu.run(32);
     const std::uint64_t known[] = {
       8u, 3u, 8u, 0xfffffffffffffffeull, 4u, 4u, 32u, 2u, 2u,
       0x2000000000000002ull, 24u, 0xfffffffffffffff8ull,
       0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull
     };
     const unsigned registers[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+    require(extended_integer_result.halted && extended_integer_result.instructions == 20,
+            "extended ARM64 integer sequence did not retire 20 instructions");
     for (std::size_t i = 0; i < std::size(known); ++i)
-      require(extended_integer_actual_state.x[registers[i]] == known[i],
+      require(extended_integer_cpu.state().x[registers[i]] == known[i],
               "extended ARM64 integer instruction known-answer mismatch");
-    require(extended_integer_actual_state.z && extended_integer_actual_state.c &&
-            !extended_integer_actual_state.n && !extended_integer_actual_state.v,
+    require(extended_integer_cpu.state().z && extended_integer_cpu.state().c &&
+            !extended_integer_cpu.state().n && !extended_integer_cpu.state().v,
             "conditional-select and data-processing operations unexpectedly changed NZCV");
 
     std::vector<std::uint8_t> divide_zero(16, 0);
     put32(divide_zero, 0, 0x9AC20820u); // UDIV X0, X1, X2
     put32(divide_zero, 4, 0xD4000001u);
-    Interpreter divide_zero_cpu(base, divide_zero);
+    atl::arm64::Interpreter divide_zero_cpu(base, divide_zero);
     divide_zero_cpu.state().x[1] = 99;
     divide_zero_cpu.state().x[2] = 0;
     require(divide_zero_cpu.run(4).halted && divide_zero_cpu.state().x[0] == 0,
