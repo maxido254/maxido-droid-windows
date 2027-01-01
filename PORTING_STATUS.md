@@ -123,17 +123,20 @@ wire-state to the existing `atl::arm64::CpuState` interface.
   symbols and does not supply Android syscalls or dynamic linker namespaces.
 - The C++ interpreter remains the reference path. The Blood backend is not yet
   selected by `apk-run` or integrated with Android's JNI `dlopen`/native-library lifecycle.
-- CI is configured to build the Blood DLL, compile the native loader and execute
-  a Windows C ABI smoke test. Windows CI run
-  [52716453944](https://github.com/maxido254/maxido-droid-windows/actions/runs/52716453944)
-  completed successfully: Blood 0.0.26 ran 7/7 package tests, built the DLL and
-  generated header, and the C++ host loaded the DLL, passed the `CpuState` adapter
-  checks, and matched the C++ reference interpreter on the expanded differential
-  instruction sequence. The same workflow compiled and ran `arm64-elf-run` against a synthetic
-  AArch64 ET_DYN image, mapped an 8 MiB guest stack, and executed three instructions to
-  the SVC host boundary. The native Windows build also compiled `arm64-elf-run`
-  and passed 17/17 CTest entries (one Blood DLL test intentionally skipped in that
-  separate host-only workflow): [run 52715960922](https://github.com/maxido254/maxido-droid-windows/actions/runs/52715960922).
+- Latest Blood Windows x64 push run
+  [53180912588](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180912588)
+  and PR run
+  [53180919856](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180919856)
+  succeeded: all 14 Blood package tests passed, the DLL and generated header were
+  built, the C ABI host differential test exercised the new instruction sequence,
+  and the synthetic ET_DYN / x64 JIT smoke checks passed.
+- Latest Windows-native MSVC build
+  [53180899500](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180899500)
+  succeeded: all native targets compiled, 17 CTest entries passed and one Blood DLL
+  test was intentionally skipped (18 total, zero failures). The Temurin JDK 17
+  setup allowed the Java runtime-identity smoke test to pass; Python unit tests
+  passed 16/16. The general workflow also passed:
+  [53180912395](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180912395).
 
 This is a real Blood implementation milestone, not a claim that the Android
 translation layer or APK execution is complete.
