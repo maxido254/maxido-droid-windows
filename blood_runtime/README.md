@@ -9,23 +9,27 @@ separate Windows x64 basic-block JIT for the core integer subset.
 
 - Explicit 280-byte little-endian guest CPU state.
 - Bounds-checked AArch64 instruction fetch and guest memory accesses.
-- MOVZ/MOVK, ADD/SUB immediate with NZCV flag-setting, B/BL, BR/RET, CBZ/CBNZ,
-  ADR/ADRP, scalar unsigned-offset LDR/STR for 8/16/32/64-bit values, NOP and
-  SVC/BRK host stop boundaries.
+- MOVZ/MOVK; ADD/SUB immediate and shifted-register arithmetic with NZCV updates;
+  AND/ORR/EOR and inverted logical shifted-register forms, including ANDS/BICS NZCV;
+  LSL/LSR/ASR shifts for arithmetic and LSL/LSR/ASR/ROR for logical operands.
+- B/BL, B.cond, BR/RET, CBZ/CBNZ and TBZ/TBNZ control flow; ADR/ADRP; scalar
+  unsigned-offset LDR/STR for 8/16/32/64-bit values; NOP; SVC/BRK host stop boundaries.
 - Unsupported instructions and invalid guest memory accesses fail closed.
 - C ABI exports: `atl_blood_arm64_abi_version`, `atl_blood_arm64_step`,
   and `atl_blood_arm64_run`.
 
-The Windows host now includes a genuine runtime-generated x64 basic-block compiler
-(`atl::arm64::X64Jit`). It emits native x64 instructions for NOP, MOVZ/MOVK,
-non-flag-setting ADD/SUB immediate, ADR/ADRP, B/BL and CBZ/CBNZ. Unsupported instructions
-fall back to the reference interpreter. Blocks use W^X memory permissions and exact
-instruction-budget checks. This is a first JIT tier, not full AArch64 ISA coverage:
-SIMD/FP, atomics, system registers, exception delivery, and most load/store forms
-still use the interpreter or remain unsupported. The Blood DLL itself remains a
+The Windows host also includes a runtime-generated x64 basic-block compiler
+(`atl::arm64::X64Jit`). It emits native x64 for NOP, MOVZ/MOVK, non-flag-setting
+ADD/SUB immediate and shifted-register arithmetic, AND/ORR/EOR shifted-register
+operations (including inverted operands), and LSL/LSR/ASR/ROR logical shifts,
+ADR/ADRP, B/BL and CBZ/CBNZ. Unsupported instructions—including B.cond, TBZ/TBNZ,
+flag-setting arithmetic/logical operations and other unsupported encodings—fall back
+one instruction at a time to the C++ reference interpreter. Blocks use W^X memory
+permissions and exact instruction-budget checks. This is a first JIT tier, not full
+AArch64 ISA coverage or a persistent block cache. The Blood DLL itself remains a
 bounded interpreter and is not yet the full JIT backend. Linux builds do not execute
-the Windows x64 machine-code emitter. The runtime still lacks Linux syscall dispatch,
-Android Bionic, JNI, ART, Binder, and Android framework integration.
+the Windows x64 machine-code emitter. The runtime still lacks Linux/Android syscall
+dispatch, Android Bionic, JNI, ART, kernel Binder, and Android framework integration.
 
 ## Build on Windows
 
