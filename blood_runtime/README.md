@@ -48,4 +48,4 @@ Blood is pre-alpha. Keep the compiler version pinned and run the ABI proof suite
 when upgrading it.
 
 
-The native x64 JIT now includes native shifted-register ADD/SUB and AND/ORR/EOR operations, with 32-bit and 64-bit operand shifts (LSL, LSR and ASR) and differential regression coverage. Flag-setting arithmetic and logical instructions remain interpreter fallback.
+The native x64 JIT includes shifted-register ADD/SUB plus AND/ORR/EOR operations with optional operand inversion and LSL/LSR/ASR/ROR shifts. Differential regression tests compare the emitted native blocks with the reference interpreter and check 32-bit and 64-bit results. Flag-setting arithmetic and logical instructions remain interpreter fallback. The Blood DLL remains a bounded interpreter; the separate x64 JIT is currently an ELF diagnostic path, not yet integrated into ART/JNI library loading.
