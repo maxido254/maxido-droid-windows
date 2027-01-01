@@ -248,6 +248,75 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
                 | (if zero { 0x40000000u32 } else { 0u32 })
             write_u32(mut state, 264u64, flags)
         }
+    } else if (insn & 0x1FE00C00u32) == 0x1A800000u32 {
+        // CSEL / CSINC / CSINV / CSNEG
+        let is64 = (insn >> 31u32) != 0u32
+        let mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let condition = (insn >> 12u32) & 0xFu32
+        let rm = (insn >> 16u32) & 31u32
+        let mode = (((insn >> 30u32) & 1u32) << 1u32) | ((insn >> 10u32) & 1u32)
+        let left = reg_read(state, rn, false) & mask
+        let right = reg_read(state, rm, false) & mask
+        let result = left
+        if !condition_holds(state, condition) {
+            if mode == 0u32 { result = right }
+            else if mode == 1u32 { result = right.wrapping_add(1u64) & mask }
+            else if mode == 2u32 { result = mask ^ right }
+            else { result = 0u64.wrapping_sub(right) & mask }
+        }
+        reg_write(mut state, rd, result, is64, false)
+    } else if (insn & 0x7FE00000u32) == 0x1AC00000u32 {
+        // UDIV / SDIV / LSLV / LSRV / ASRV / RORV
+        let is64 = (insn >> 31u32) != 0u32
+        let operation = (insn >> 10u32) & 0x3Fu32
+        let rm = (insn >> 16u32) & 31u32
+        let width = if is64 { 64u32 } else { 32u32 }
+        let mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let left = reg_read(state, rn, false) & mask
+        let right = reg_read(state, rm, false) & mask
+        let amount = (right & (width - 1u32).to_u64()).to_u32()
+        let result = if operation == 2u32 {
+            if right == 0u64 { 0u64 } else { left / right }
+        } else if operation == 3u32 {
+            if right == 0u64 {
+                0u64
+            } else {
+                let sign = 1u64 << (width - 1u32)
+                let left_negative = (left & sign) != 0u64
+                let right_negative = (right & sign) != 0u64
+                let left_magnitude = if left_negative { 0u64.wrapping_sub(left) & mask } else { left }
+                let right_magnitude = if right_negative { 0u64.wrapping_sub(right) & mask } else { right }
+                let quotient = left_magnitude / right_magnitude
+                if left_negative != right_negative { 0u64.wrapping_sub(quotient) & mask } else { quotient & mask }
+            }
+        } else if operation == 8u32 {
+            (left << amount) & mask
+        } else if operation == 9u32 {
+            left >> amount
+        } else if operation == 10u32 {
+            shift_operand(left, 2u32, amount, width, mask)
+        } else if operation == 11u32 {
+            shift_operand(left, 3u32, amount, width, mask)
+        } else {
+            return ERR_INSTRUCTION
+        }
+        reg_write(mut state, rd, result, is64, false)
+    } else if (insn & 0x7FE00000u32) == 0x1B000000u32 {
+        // MADD / MSUB W/X
+        let is64 = (insn >> 31u32) != 0u32
+        let mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let rm = (insn >> 16u32) & 31u32
+        let ra = (insn >> 10u32) & 31u32
+        let left = reg_read(state, rn, false) & mask
+        let right = reg_read(state, rm, false) & mask
+        let addend = reg_read(state, ra, false) & mask
+        let product = left.wrapping_mul(right) & mask
+        let result = if (insn & (1u32 << 15u32)) != 0u32 {
+            addend.wrapping_sub(product) & mask
+        } else {
+            product.wrapping_add(addend) & mask
+        }
+        reg_write(mut state, rd, result, is64, false)
     } else if (insn & 0xFF000010u32) == 0x54000000u32 {
         // B.cond
         let condition = insn & 0xFu32
