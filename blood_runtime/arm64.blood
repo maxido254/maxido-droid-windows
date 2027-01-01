@@ -68,6 +68,25 @@ priv fn reg_write(mut state: [u8], index: u32, value: u64, is64: bool, sp_allowe
     }
 }
 
+priv fn shift_operand(value: u64, shift_type: u32, amount: u32, width: u32, mask: u64) -> u64 {
+    if amount == 0u32 { return value & mask }
+    if shift_type == 0u32 {
+        (value << amount) & mask
+    } else if shift_type == 1u32 {
+        (value >> amount) & mask
+    } else if shift_type == 2u32 {
+        let sign_bit = 1u64 << (width - 1u32)
+        let shifted = value >> amount
+        if (value & sign_bit) != 0u64 {
+            (shifted | (mask ^ (mask >> amount))) & mask
+        } else {
+            shifted & mask
+        }
+    } else {
+        ((value >> amount) | (value << (width - amount))) & mask
+    }
+}
+
 priv fn branch_target(pc: u64, encoded: u64, bits: u32) -> Option<u64> {
     let sign = 1u64 << (bits - 1u32)
     let width = 1u64 << bits
@@ -146,6 +165,69 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let immediate = ((insn >> 5u32) & 0xFFFFu32).to_u64() << shift
         let value = (previous & (std.u64.MAX ^ mask)) | immediate
         reg_write(mut state, rd, value, is64, false)
+    } else if (insn & 0x1F200000u32) == 0x0B000000u32 {
+        // ADD/SUB shifted register W/X, including NZCV flag-setting forms.
+        let is64 = (insn >> 31u32) != 0u32
+        let sub = (insn & (1u32 << 30u32)) != 0u32
+        let set_flags = (insn & (1u32 << 29u32)) != 0u32
+        let shift_type = (insn >> 22u32) & 3u32
+        let amount = (insn >> 10u32) & 0x3Fu32
+        let rm = (insn >> 16u32) & 31u32
+        if shift_type == 3u32 || (!is64 && amount >= 32u32) { return ERR_INSTRUCTION }
+        let width = if is64 { 64u32 } else { 32u32 }
+        let mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let left = reg_read(state, rn, false) & mask
+        let raw = reg_read(state, rm, false) & mask
+        let operand = shift_operand(raw, shift_type, amount, width, mask)
+        let result = if sub { left.wrapping_sub(operand) & mask } else { left.wrapping_add(operand) & mask }
+        reg_write(mut state, rd, result, is64, false)
+        if set_flags {
+            let sign_bit = 1u64 << (width - 1u32)
+            let negative = (result & sign_bit) != 0u64
+            let zero = result == 0u64
+            let carry = if sub { left >= operand } else { result < left }
+            let overflow = if sub {
+                (((left ^ operand) & (left ^ result)) & sign_bit) != 0u64
+            } else {
+                (((std.u64.MAX ^ (left ^ operand)) & (left ^ result)) & sign_bit) != 0u64
+            }
+            let flags = (if negative { 0x80000000u32 } else { 0u32 })
+                | (if zero { 0x40000000u32 } else { 0u32 })
+                | (if carry { 0x20000000u32 } else { 0u32 })
+                | (if overflow { 0x10000000u32 } else { 0u32 })
+            write_u32(mut state, 264u64, flags)
+        }
+    } else if (insn & 0x1F000000u32) == 0x0A000000u32 {
+        // AND/ORR/EOR shifted register and their inverted/flag-setting forms.
+        let is64 = (insn >> 31u32) != 0u32
+        let opc = (insn >> 29u32) & 3u32
+        let shift_type = (insn >> 22u32) & 3u32
+        let amount = (insn >> 10u32) & 0x3Fu32
+        let rm = (insn >> 16u32) & 31u32
+        let invert = (insn & (1u32 << 21u32)) != 0u32
+        if !is64 && amount >= 32u32 { return ERR_INSTRUCTION }
+        let width = if is64 { 64u32 } else { 32u32 }
+        let mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let left = reg_read(state, rn, false) & mask
+        let raw = reg_read(state, rm, false) & mask
+        let shifted = shift_operand(raw, shift_type, amount, width, mask)
+        let operand = if invert { mask ^ shifted } else { shifted }
+        let result = if opc == 0u32 || opc == 3u32 {
+            left & operand
+        } else if opc == 1u32 {
+            left | operand
+        } else {
+            left ^ operand
+        } & mask
+        reg_write(mut state, rd, result, is64, false)
+        if opc == 3u32 {
+            let sign_bit = 1u64 << (width - 1u32)
+            let negative = (result & sign_bit) != 0u64
+            let zero = result == 0u64
+            let flags = (if negative { 0x80000000u32 } else { 0u32 })
+                | (if zero { 0x40000000u32 } else { 0u32 })
+            write_u32(mut state, 264u64, flags)
+        }
     } else if (insn & 0x7C000000u32) == 0x14000000u32 {
         // B / BL
         let encoded = (insn & 0x03FFFFFFu32).to_u64() << 2u32
@@ -342,6 +424,41 @@ test "Blood AArch64 scalar byte and word loads and stores" {
     assert memory[258u64] == 0xA5u8
     assert read_u64(state, 40u64) == 0xA5u64
     assert read_u64(state, 48u64) == 0xA5u64
+}
+
+test "Blood AArch64 shifted-register arithmetic supports W and X widths" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x73000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD28000E1u32)
+    write_u32(mut memory, 4u64, 0xD2800062u32)
+    write_u32(mut memory, 8u64, 0x8B020423u32)
+    write_u32(mut memory, 12u64, 0x4B420864u32)
+    write_u32(mut memory, 16u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 5i64
+    assert read_u64(state, 24u64) == 13u64
+    assert read_u64(state, 32u64) == 13u64
+}
+
+test "Blood AArch64 logical operations support inversion ROR and NZCV" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x74000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD28000E1u32)
+    write_u32(mut memory, 4u64, 0xD2800062u32)
+    write_u32(mut memory, 8u64, 0xCAC207E3u32)
+    write_u32(mut memory, 12u64, 0x4A220424u32)
+    write_u32(mut memory, 16u64, 0xEA0203E5u32)
+    write_u32(mut memory, 20u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 6i64
+    assert read_u64(state, 24u64) == 0x8000000000000001u64
+    assert read_u64(state, 32u64) == 0xFFFFFFFEu64
+    assert read_u64(state, 40u64) == 0u64
+    assert read_u32(state, 264u64) == 0x40000000u32
 }
 
 test "Blood AArch64 ADD and SUB flag-setting semantics" {
