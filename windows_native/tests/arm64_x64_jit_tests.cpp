@@ -204,6 +204,47 @@ int main() {
             logical_actual_state.v == logical_reference.state().v,
             "JIT logical-immediate fallback diverged from reference interpreter");
 
+    // Extended-register operations deliberately use interpreter fallback.
+    std::vector<std::uint8_t> extended_register_memory(32, 0);
+    const std::uint32_t extended_register_ops[] = {
+      0x8B224020u, 0xAB25C883u, 0xCB2804E6u, 0x6B2BA149u, 0x8B2C4FFFu, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(extended_register_ops); ++i)
+      put32(extended_register_memory, i * 4, extended_register_ops[i]);
+    auto extended_register_reference_memory = extended_register_memory;
+    Interpreter extended_register_reference(base, extended_register_reference_memory);
+    CpuState extended_register_actual_state{};
+    extended_register_actual_state.pc = base;
+    for (auto* state : {&extended_register_reference.state(), &extended_register_actual_state}) {
+      state->x[1] = 0x10u;
+      state->x[2] = 0xFFFFFFFFu;
+      state->x[4] = 5u;
+      state->x[5] = 0xFFFFFFFFu;
+      state->x[7] = 20u;
+      state->x[8] = 0xFFu;
+      state->x[10] = 100u;
+      state->x[11] = 0xFFFF8001u;
+      state->sp = 1000u;
+      state->x[12] = 3u;
+    }
+    const auto extended_register_expected = extended_register_reference.run(8);
+    const auto extended_register_actual = jit.run(extended_register_actual_state,
+                                                   extended_register_memory, base, 8);
+    require(extended_register_actual.halted && extended_register_expected.halted &&
+            extended_register_actual.instructions == 6 &&
+            extended_register_actual.instructions == extended_register_expected.instructions &&
+            extended_register_actual_state.x[0] == 0x10000000Full &&
+            extended_register_actual_state.x[3] == 1u &&
+            extended_register_actual_state.x[6] == 0xFFFFFFFFFFFFFE16ull &&
+            extended_register_actual_state.x[9] == 32867u &&
+            extended_register_actual_state.sp == 1024u &&
+            extended_register_actual_state.n == extended_register_reference.state().n &&
+            extended_register_actual_state.z == extended_register_reference.state().z &&
+            extended_register_actual_state.c == extended_register_reference.state().c &&
+            extended_register_actual_state.v == extended_register_reference.state().v &&
+            extended_register_actual_state.pc == extended_register_reference.state().pc,
+            "JIT extended-register fallback diverged from reference interpreter");
+
     std::cout << "ARM64 x64 JIT differential tests passed; compiled blocks="
               << jit.compiled_blocks() << ", translated instructions="
               << jit.translated_instructions() << '\n';
