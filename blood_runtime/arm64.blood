@@ -259,6 +259,20 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
             }
             write_u64(mut state, 256u64, target)
         }
+    } else if (insn & 0x7E000000u32) == 0x36000000u32 {
+        // TBZ / TBNZ W/X register bit test
+        let nonzero = (insn & (1u32 << 24u32)) != 0u32
+        let bit = ((insn >> 26u32) & 0x20u32) | ((insn >> 19u32) & 0x1Fu32)
+        let value = reg_read(state, rd, false)
+        let set = (value & (1u64 << bit)) != 0u64
+        if set == nonzero {
+            let encoded = ((insn >> 5u32) & 0x3FFFu32).to_u64() << 2u32
+            let target = match branch_target(pc, encoded, 16u32) {
+                .Some(value) => value,
+                .None => return ERR_MEMORY,
+            }
+            write_u64(mut state, 256u64, target)
+        }
     } else if (insn & 0x7C000000u32) == 0x14000000u32 {
         // B / BL
         let encoded = (insn & 0x03FFFFFFu32).to_u64() << 2u32
@@ -553,6 +567,24 @@ test "Blood AArch64 B.cond follows the NZCV condition flags" {
     assert read_u64(state, 16u64) == 2u64
     assert read_u32(state, 264u64) == 0x40000000u32
     assert read_u64(state, 256u64) == base + 24u64
+}
+
+test "Blood AArch64 TBZ and TBNZ test register bits" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 48] = [0; 48]
+    let base = 0x76000000u64
+    write_u64(mut state, 256u64, base)
+    write_u64(mut state, 0u64, 2u64)
+    write_u32(mut memory, 0u64, 0x36000040u32)
+    write_u32(mut memory, 4u64, 0xD2800021u32)
+    write_u32(mut memory, 8u64, 0x37080040u32)
+    write_u32(mut memory, 12u64, 0xD2800042u32)
+    write_u32(mut memory, 16u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 4i64
+    assert read_u64(state, 8u64) == 0u64
+    assert read_u64(state, 16u64) == 2u64
+    assert read_u64(state, 256u64) == base + 20u64
 }
 
 test "Blood AArch64 RET branches to the link register target" {
