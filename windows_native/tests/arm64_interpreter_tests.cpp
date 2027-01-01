@@ -36,6 +36,20 @@ int main(){
     const auto branch_result=branch_cpu.run(10);
     require(branch_result.halted && branch_cpu.state().x[1]==0 && branch_cpu.state().x[2]==2,"CBZ control flow failed");
 
+    std::vector<std::uint8_t> conditional_mem(64,0);
+    put32(conditional_mem,0,0xD28000E0u); // MOVZ X0, #7
+    put32(conditional_mem,4,0xF1001C1Fu); // SUBS XZR, X0, #7 (Z=1)
+    put32(conditional_mem,8,0x54000040u); // B.EQ +8
+    put32(conditional_mem,12,0xD2800021u); // MOVZ X1, #1 (skipped)
+    put32(conditional_mem,16,0xD2800042u); // MOVZ X2, #2
+    put32(conditional_mem,20,0xD4000001u);
+    atl::arm64::Interpreter conditional_cpu(base,conditional_mem);
+    const auto conditional_result=conditional_cpu.run(10);
+    require(conditional_result.halted && conditional_result.instructions==5 &&
+            conditional_cpu.state().x[1]==0 && conditional_cpu.state().x[2]==2 &&
+            conditional_cpu.state().z && conditional_cpu.state().pc==base+24,
+            "B.cond failed to follow the NZCV flags");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
