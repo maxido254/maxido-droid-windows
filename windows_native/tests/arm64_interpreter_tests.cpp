@@ -195,6 +195,37 @@ int main(){
     catch (const atl::arm64::CpuError&) { invalid_extended_rejected = true; }
     require(invalid_extended_rejected, "extended-register shift greater than four must fail closed");
 
+    // ADC/ADCS/SBC/SBCS chain the architectural carry flag between operations.
+    std::vector<std::uint8_t> carry_arithmetic_memory(24, 0);
+    const std::uint32_t carry_arithmetic_ops[] = {
+      0x9A020020u, // ADC X0, X1, X2
+      0xBA050083u, // ADCS X3, X4, X5
+      0xDA0800E6u, // SBC X6, X7, X8
+      0x7A0B0149u, // SBCS W9, W10, W11
+      0xD4000001u  // SVC
+    };
+    for (std::size_t i = 0; i < std::size(carry_arithmetic_ops); ++i)
+      put32(carry_arithmetic_memory, i * 4, carry_arithmetic_ops[i]);
+    atl::arm64::Interpreter carry_arithmetic_cpu(base, carry_arithmetic_memory);
+    carry_arithmetic_cpu.state().c = true;
+    carry_arithmetic_cpu.state().x[1] = 1u;
+    carry_arithmetic_cpu.state().x[2] = 2u;
+    carry_arithmetic_cpu.state().x[4] = 0x7FFFFFFFFFFFFFFFull;
+    carry_arithmetic_cpu.state().x[5] = 0u;
+    carry_arithmetic_cpu.state().x[7] = 10u;
+    carry_arithmetic_cpu.state().x[8] = 3u;
+    carry_arithmetic_cpu.state().x[10] = 0u;
+    carry_arithmetic_cpu.state().x[11] = 0u;
+    const auto carry_arithmetic_result = carry_arithmetic_cpu.run(8);
+    require(carry_arithmetic_result.halted && carry_arithmetic_result.instructions == 5 &&
+            carry_arithmetic_cpu.state().x[0] == 4u &&
+            carry_arithmetic_cpu.state().x[3] == 0x8000000000000000ull &&
+            carry_arithmetic_cpu.state().x[6] == 6u &&
+            carry_arithmetic_cpu.state().x[9] == 0xFFFFFFFFu &&
+            carry_arithmetic_cpu.state().n && !carry_arithmetic_cpu.state().z &&
+            !carry_arithmetic_cpu.state().c && !carry_arithmetic_cpu.state().v,
+            "ADC/ADCS/SBC/SBCS carry propagation or NZCV semantics failed");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
