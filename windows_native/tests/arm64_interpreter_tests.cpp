@@ -117,6 +117,42 @@ int main(){
     require(divide_zero_cpu.run(4).halted && divide_zero_cpu.state().x[0] == 0,
             "AArch64 divide-by-zero must produce zero");
 
+    // Logical-immediate bitmask decode: replicated, rotated and 32-bit masks.
+    std::vector<std::uint8_t> logical_immediate(32, 0);
+    const std::uint32_t logical_ops[] = {
+      0x92089C20u, // AND X0, X1, #0xff00ff00ff00ff00
+      0xB2009C23u, // ORR X3, X1, #0x00ff00ff00ff00ff
+      0xD2407C24u, // EOR X4, X1, #0x00000000ffffffff
+      0x52800001u, // MOVZ W1, #0
+      0x72001C25u, // ANDS W5, W1, #0xff
+      0xD4000001u  // SVC
+    };
+    for (std::size_t i = 0; i < std::size(logical_ops); ++i)
+      put32(logical_immediate, i * 4, logical_ops[i]);
+    atl::arm64::Interpreter logical_cpu(base, logical_immediate);
+    logical_cpu.state().x[1] = 0x123456789ABCDEF0ull;
+    logical_cpu.state().n = true;
+    logical_cpu.state().z = false;
+    logical_cpu.state().c = true;
+    logical_cpu.state().v = true;
+    const auto logical_result = logical_cpu.run(8);
+    require(logical_result.halted && logical_result.instructions == 6 &&
+            logical_cpu.state().x[0] == 0x120056009A00DE00ull &&
+            logical_cpu.state().x[3] == 0x12FF56FF9AFFDEFFull &&
+            logical_cpu.state().x[4] == 0x123456786543210Full &&
+            logical_cpu.state().x[5] == 0 &&
+            !logical_cpu.state().n && logical_cpu.state().z &&
+            !logical_cpu.state().c && !logical_cpu.state().v,
+            "logical-immediate mask decoding or ANDS NZCV update failed");
+
+    std::vector<std::uint8_t> invalid_logical_immediate(8, 0);
+    put32(invalid_logical_immediate, 0, 0x9240FC20u); // Reserved all-ones logical-immediate mask.
+    atl::arm64::Interpreter invalid_logical_cpu(base, invalid_logical_immediate);
+    bool invalid_logical_rejected = false;
+    try { invalid_logical_cpu.step(); }
+    catch (const atl::arm64::CpuError&) { invalid_logical_rejected = true; }
+    require(invalid_logical_rejected, "reserved logical-immediate mask must fail closed");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
