@@ -11,6 +11,21 @@ std::int64_t sign_extend(std::uint64_t value, unsigned bits) {
 bool matches(std::uint32_t insn, std::uint32_t mask, std::uint32_t value) {
   return (insn & mask) == value;
 }
+bool condition_holds(const CpuState& state, unsigned condition) {
+  if (condition >= 14u) return true;
+  bool result = false;
+  switch (condition >> 1u) {
+    case 0: result = state.z; break;                     // EQ
+    case 1: result = state.c; break;                     // CS
+    case 2: result = state.n; break;                     // MI
+    case 3: result = state.v; break;                     // VS
+    case 4: result = state.c && !state.z; break;         // HI
+    case 5: result = state.n == state.v; break;          // GE
+    case 6: result = !state.z && state.n == state.v; break; // GT
+    default: result = true; break;                       // AL/NV
+  }
+  return (condition & 1u) != 0u ? !result : result;
+}
 }
 
 Interpreter::Interpreter(std::uint64_t memory_base, std::span<std::uint8_t> memory)
@@ -172,6 +187,12 @@ void Interpreter::step() {
         state_.c = masked < a;
         state_.v = (((~(a ^ b)) & (a ^ masked)) >> (is64 ? 63 : 31)) != 0;
       }
+    }
+  } else if (matches(insn, 0xFF000010U, 0x54000000U)) { // B.cond
+    const unsigned condition = insn & 0xfu;
+    if (condition_holds(state_, condition)) {
+      const auto displacement = sign_extend((insn >> 5) & 0x7ffffu, 19) * 4;
+      state_.pc = static_cast<std::uint64_t>(static_cast<std::int64_t>(pc) + displacement);
     }
   } else if (matches(insn, 0x7C000000U, 0x14000000U)) { // B / BL
     const auto displacement = sign_extend(insn & 0x03ffffffU, 26) << 2;
