@@ -95,23 +95,29 @@ if (-not $SkipHostSmoke) {
         $writer.Write([UInt64]4096)
         $writer.Write([UInt64]4096)
         while ($stream.Position -lt 0x1000) { $writer.Write([byte]0) }
-        $writer.Write([byte[]](0x40, 0x05, 0x80, 0xD2, 0x01, 0x20, 0x10, 0x91, 0x01, 0x00, 0x00, 0xD4))
+        # MOVZ X8, #93 (exit); MOVZ X0, #0; SVC #0.
+        # This validates the host syscall boundary and guest resume/exit flow.
+        $writer.Write([byte[]](0xA8, 0x0B, 0x80, 0xD2, 0x00, 0x00, 0x80, 0xD2, 0x01, 0x00, 0x00, 0xD4))
     } finally {
         $writer.Dispose()
         $stream.Dispose()
     }
-    $elfOutput = & $elfRunner $fixturePath $dll 16 2>&1
+    $elfOutput = & $elfRunner $fixturePath $dll --linux-syscalls 16 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Blood-backed AArch64 ELF entry-point smoke test failed: $elfOutput" }
     $elfText = ($elfOutput | Out-String)
-    if ($elfText -notmatch "retired 3 instructions" -or $elfText -notmatch "halted=yes") {
+    if ($elfText -notmatch "retired 3 instructions" -or $elfText -notmatch "halted=yes" -or
+        $elfText -notmatch "guest exit/exit_group syscall" -or
+        $elfText -notmatch "Guest exit status: 0") {
         throw "Blood-backed AArch64 ELF runner did not execute the fixture as expected: $elfText"
     }
     Write-Host $elfText
-    $jitOutput = & $elfRunner $fixturePath --jit 16 2>&1
+    $jitOutput = & $elfRunner $fixturePath --jit --linux-syscalls 16 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Windows x64 JIT ELF smoke test failed: $jitOutput" }
     $jitText = ($jitOutput | Out-String)
     if ($jitText -notmatch "x64 JIT retired 3 instructions" -or
         $jitText -notmatch "halted=yes" -or
+        $jitText -notmatch "guest exit/exit_group syscall" -or
+        $jitText -notmatch "Guest exit status: 0" -or
         $jitText -notmatch "translated instructions=3") {
         throw "Windows x64 JIT did not execute the fixture natively: $jitText"
     }
