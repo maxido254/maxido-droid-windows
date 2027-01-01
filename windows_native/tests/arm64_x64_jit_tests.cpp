@@ -134,9 +134,9 @@ int main() {
     // Newer integer families deliberately use the safe reference fallback.
     std::vector<std::uint8_t> extended_integer(128, 0);
     const std::uint32_t extended_ops[] = {
-      0xF100001Fu, 0xD2800101u, 0xD2800042u, 0x9A820023u, 0x9A821424u,
+      0xF100001Fu, 0xD2800101u, 0xD2800042u, 0xD2800032u, 0x9A820023u, 0x9A821424u,
       0xDA820025u, 0xDA821426u, 0x9AC20827u, 0x9AC20C28u, 0x9AC22029u,
-      0x9AC2242Au, 0x9AC2282Bu, 0x9AC22C2Cu, 0x9B020C2Du, 0x9B028C2Eu,
+      0x9AC2242Au, 0x9AC2282Bu, 0x9AC22E4Cu, 0x9B020C2Du, 0x9B028C2Eu,
       0x5280000Fu, 0x510021EFu, 0x1AC20DF0u, 0x1AC209F1u, 0xD4000001u
     };
     for (std::size_t i = 0; i < std::size(extended_ops); ++i)
@@ -148,7 +148,7 @@ int main() {
     extended_actual_state.pc = base;
     const auto extended_actual = jit.run(extended_actual_state, extended_integer, base, 32);
     require(extended_actual.halted && extended_expected.halted &&
-            extended_actual.instructions == 20 &&
+            extended_actual.instructions == 21 &&
             extended_actual.instructions == extended_expected.instructions,
             "JIT reference fallback did not execute the extended integer sequence");
     require(extended_actual_state.x[3] == 8u && extended_actual_state.x[4] == 3u &&
@@ -156,12 +156,13 @@ int main() {
             extended_actual_state.x[7] == 4u && extended_actual_state.x[8] == 4u &&
             extended_actual_state.x[9] == 32u && extended_actual_state.x[10] == 2u &&
             extended_actual_state.x[11] == 2u &&
-            extended_actual_state.x[12] == 0x2000000000000002ull &&
+            extended_actual_state.x[12] == 0x4000000000000000ull &&
             extended_actual_state.x[13] == 24u &&
             extended_actual_state.x[14] == 0xfffffffffffffff8ull &&
             extended_actual_state.x[15] == 0xfffffff8ull &&
             extended_actual_state.x[16] == 0xfffffffcull &&
             extended_actual_state.x[17] == 0x7ffffffcull &&
+            extended_actual_state.x[18] == 1u &&
             extended_actual_state.z == extended_reference.state().z &&
             extended_actual_state.c == extended_reference.state().c &&
             extended_actual_state.v == extended_reference.state().v,
