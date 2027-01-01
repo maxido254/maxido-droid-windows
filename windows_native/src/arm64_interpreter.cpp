@@ -153,6 +153,46 @@ void Interpreter::step() {
       state_.c = false;
       state_.v = false;
     }
+  } else if (matches(insn, 0x1F200000U, 0x0B200000U)) { // ADD/SUB extended register W/X
+    const bool is64 = (insn >> 31) != 0;
+    const bool sub = (insn & (1U << 30)) != 0;
+    const bool set_flags = (insn & (1U << 29)) != 0;
+    const unsigned option = (insn >> 13) & 7U;
+    const unsigned amount = (insn >> 10) & 7U;
+    const unsigned rm = (insn >> 16) & 31U;
+    if (amount > 4U || (!is64 && (option == 3U || option == 7U)))
+      throw CpuError("invalid ADD/SUB extended-register option or shift");
+    const unsigned source_width = (option & 3U) == 0U ? 8U :
+                                  (option & 3U) == 1U ? 16U :
+                                  (option & 3U) == 2U ? 32U : 64U;
+    const bool sign_extend = (option & 4U) != 0U;
+    const std::uint64_t source_mask = source_width == 64U
+        ? std::numeric_limits<std::uint64_t>::max()
+        : ((std::uint64_t{1} << source_width) - 1U);
+    const std::uint64_t width_mask = is64
+        ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
+    const std::uint64_t raw = reg(rm) & source_mask;
+    std::uint64_t extended = raw;
+    if (sign_extend && source_width < 64U && (raw & (std::uint64_t{1} << (source_width - 1U))) != 0U)
+      extended |= ~source_mask;
+    const std::uint64_t operand = (extended << amount) & width_mask;
+    const std::uint64_t left = reg(rn, !set_flags) & width_mask;
+    const std::uint64_t result = sub ? left - operand : left + operand;
+    const std::uint64_t masked = result & width_mask;
+    set_reg(rd, masked, !set_flags);
+    if (set_flags) {
+      const unsigned width = is64 ? 64U : 32U;
+      const auto sign = std::uint64_t{1} << (width - 1U);
+      state_.n = (masked & sign) != 0;
+      state_.z = masked == 0;
+      if (sub) {
+        state_.c = left >= operand;
+        state_.v = (((left ^ operand) & (left ^ masked)) & sign) != 0;
+      } else {
+        state_.c = masked < left;
+        state_.v = (((~(left ^ operand)) & (left ^ masked)) & sign) != 0;
+      }
+    }
   } else if (matches(insn, 0x1F200000U, 0x0B000000U)) { // ADD/SUB shifted register W/X
     const bool is64 = (insn >> 31) != 0;
     const bool sub = (insn & (1U << 30)) != 0;
