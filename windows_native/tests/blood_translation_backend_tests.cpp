@@ -215,6 +215,39 @@ int main() {
             integer_reference.state().instructions_executed == integer_cpu.instructions_executed,
             "Blood and C++ expanded integer CPU state diverged");
 
+    // Conditional-control-flow differential test: SUBS sets Z, B.EQ skips one instruction.
+    constexpr std::uint64_t branch_base = base + 0x2000;
+    std::vector<std::uint8_t> branch_memory(64, 0);
+    put32(branch_memory, 0, 0xD28000E0u);
+    put32(branch_memory, 4, 0xF1001C1Fu);
+    put32(branch_memory, 8, 0x54000040u);
+    put32(branch_memory, 12, 0xD2800021u);
+    put32(branch_memory, 16, 0xD2800042u);
+    put32(branch_memory, 20, 0xD4000001u);
+    atl::arm64::CpuState branch_cpu{};
+    branch_cpu.pc = branch_base;
+    const auto branch_result = backend.run(branch_cpu, branch_memory, branch_base, 16);
+    std::vector<std::uint8_t> branch_reference_memory(64, 0);
+    put32(branch_reference_memory, 0, 0xD28000E0u);
+    put32(branch_reference_memory, 4, 0xF1001C1Fu);
+    put32(branch_reference_memory, 8, 0x54000040u);
+    put32(branch_reference_memory, 12, 0xD2800021u);
+    put32(branch_reference_memory, 16, 0xD2800042u);
+    put32(branch_reference_memory, 20, 0xD4000001u);
+    atl::arm64::Interpreter branch_reference(branch_base, branch_reference_memory);
+    const auto branch_reference_result = branch_reference.run(16);
+    require(branch_result.halted && branch_result.instructions == 5 &&
+            branch_reference_result.halted &&
+            branch_reference_result.instructions == branch_result.instructions &&
+            branch_cpu.x[1] == 0u && branch_cpu.x[2] == 2u && branch_cpu.z &&
+            branch_cpu.pc == branch_base + 24u &&
+            branch_reference.state().x[1] == branch_cpu.x[1] &&
+            branch_reference.state().x[2] == branch_cpu.x[2] &&
+            branch_reference.state().z == branch_cpu.z &&
+            branch_reference.state().pc == branch_cpu.pc &&
+            branch_reference.state().instructions_executed == branch_cpu.instructions_executed,
+            "Blood and C++ B.cond/NZCV control-flow states diverged");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
