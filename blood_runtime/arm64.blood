@@ -87,6 +87,26 @@ priv fn shift_operand(value: u64, shift_type: u32, amount: u32, width: u32, mask
     }
 }
 
+priv fn condition_holds(state: [u8], condition: u32) -> bool {
+    if condition >= 14u32 { return true }
+    let flags = read_u32(state, 264u64)
+    let n = (flags & 0x80000000u32) != 0u32
+    let z = (flags & 0x40000000u32) != 0u32
+    let c = (flags & 0x20000000u32) != 0u32
+    let v = (flags & 0x10000000u32) != 0u32
+    let result = match condition >> 1u32 {
+        0u32 => z,
+        1u32 => c,
+        2u32 => n,
+        3u32 => v,
+        4u32 => c && !z,
+        5u32 => n == v,
+        6u32 => !z && n == v,
+        _ => true,
+    }
+    if (condition & 1u32) != 0u32 { !result } else { result }
+}
+
 priv fn branch_target(pc: u64, encoded: u64, bits: u32) -> Option<u64> {
     let sign = 1u64 << (bits - 1u32)
     let width = 1u64 << bits
@@ -227,6 +247,17 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
             let flags = (if negative { 0x80000000u32 } else { 0u32 })
                 | (if zero { 0x40000000u32 } else { 0u32 })
             write_u32(mut state, 264u64, flags)
+        }
+    } else if (insn & 0xFF000010u32) == 0x54000000u32 {
+        // B.cond
+        let condition = insn & 0xFu32
+        if condition_holds(state, condition) {
+            let encoded = ((insn >> 5u32) & 0x7FFFFu32).to_u64() << 2u32
+            let target = match branch_target(pc, encoded, 21u32) {
+                .Some(value) => value,
+                .None => return ERR_MEMORY,
+            }
+            write_u64(mut state, 256u64, target)
         }
     } else if (insn & 0x7C000000u32) == 0x14000000u32 {
         // B / BL
@@ -503,6 +534,25 @@ test "Blood AArch64 32-bit ADDS reports signed overflow" {
     assert retired == 2i64
     assert read_u64(state, 32u64) == 0x80000000u64
     assert read_u32(state, 264u64) == 0x90000000u32
+}
+
+test "Blood AArch64 B.cond follows the NZCV condition flags" {
+    let state: [u8; 280] = [0; 280]
+    let memory: [u8; 32] = [0; 32]
+    let base = 0x75000000u64
+    write_u64(mut state, 256u64, base)
+    write_u32(mut memory, 0u64, 0xD28000E0u32)
+    write_u32(mut memory, 4u64, 0xF1001C1Fu32)
+    write_u32(mut memory, 8u64, 0x54000040u32)
+    write_u32(mut memory, 12u64, 0xD2800021u32)
+    write_u32(mut memory, 16u64, 0xD2800042u32)
+    write_u32(mut memory, 20u64, 0xD4000001u32)
+    let retired = run(mut state, mut memory, base, 8u64)
+    assert retired == 5i64
+    assert read_u64(state, 8u64) == 0u64
+    assert read_u64(state, 16u64) == 2u64
+    assert read_u32(state, 264u64) == 0x40000000u32
+    assert read_u64(state, 256u64) == base + 24u64
 }
 
 test "Blood AArch64 RET branches to the link register target" {
