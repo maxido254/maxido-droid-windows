@@ -166,7 +166,7 @@ void Interpreter::step() {
       state_.c = false;
       state_.v = false;
     }
-  } else if (matches(insn, 0x1FE00C00U, 0x1A800000U)) { // CSEL / CSINC / CSINV / CSNEG
+  } else if (matches(insn, 0x1FE00000U, 0x1A800000U)) { // CSEL / CSINC / CSINV / CSNEG
     const bool is64 = (insn >> 31) != 0;
     const auto mask = is64 ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
     const unsigned condition = (insn >> 12) & 0xfU;
