@@ -88,7 +88,7 @@ priv fn shift_operand(value: u64, shift_type: u32, amount: u32, width: u32, mask
 }
 
 priv fn logical_immediate_mask(n: u32, immr: u32, imms: u32, width: u32) -> Option<u64> {
-    let selector = (n << 6u32) | ((!imms) & 0x3Fu32)
+    let selector = (n << 6u32) | (0x3Fu32 ^ imms)
     let len = if selector >= 64u32 {
         6u32
     } else if selector >= 32u32 {
