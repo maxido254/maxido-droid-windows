@@ -27,6 +27,37 @@ bool condition_holds(const CpuState& state, unsigned condition) {
   }
   return (condition & 1u) != 0u ? !result : result;
 }
+
+bool decode_logical_immediate(bool is64, unsigned n, unsigned immr, unsigned imms,
+                              std::uint64_t& result) {
+  const unsigned width = is64 ? 64U : 32U;
+  const unsigned selector = (n << 6U) | ((~imms) & 0x3fU);
+  if (selector == 0U) return false;
+  const unsigned len = std::bit_width(selector) - 1U;
+  if (len == 0U) return false;
+  const unsigned element_size = 1U << len;
+  if (element_size > width) return false;
+
+  const unsigned levels = element_size - 1U;
+  if ((imms & levels) == levels) return false; // Reserved all-ones element.
+  const unsigned s = imms & levels;
+  const unsigned r = immr & levels;
+  const unsigned ones = s + 1U;
+  const std::uint64_t element_mask = element_size == 64U
+      ? std::numeric_limits<std::uint64_t>::max()
+      : ((std::uint64_t{1} << element_size) - 1U);
+  const std::uint64_t ones_mask = ones == 64U
+      ? std::numeric_limits<std::uint64_t>::max()
+      : ((std::uint64_t{1} << ones) - 1U);
+  const std::uint64_t element = r == 0U
+      ? ones_mask
+      : ((ones_mask >> r) | (ones_mask << (element_size - r))) & element_mask;
+
+  result = 0;
+  for (unsigned shift = 0; shift < width; shift += element_size)
+    result |= element << shift;
+  return true;
+}
 }
 
 Interpreter::Interpreter(std::uint64_t memory_base, std::span<std::uint8_t> memory)
@@ -98,6 +129,30 @@ void Interpreter::step() {
     std::uint64_t value = (reg(rd) & ~mask) | (static_cast<std::uint64_t>((insn >> 5) & 0xffffU) << shift);
     if (!is64) value = static_cast<std::uint32_t>(value);
     set_reg(rd, value);
+  } else if (matches(insn, 0x1F800000U, 0x12000000U)) { // AND/ORR/EOR/ANDS logical immediate
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned opc = (insn >> 29) & 3U;
+    const unsigned n = (insn >> 22) & 1U;
+    const unsigned immr = (insn >> 16) & 0x3fU;
+    const unsigned imms = (insn >> 10) & 0x3fU;
+    std::uint64_t immediate = 0;
+    if (!decode_logical_immediate(is64, n, immr, imms, immediate))
+      throw CpuError("invalid AArch64 logical-immediate bitmask");
+    const std::uint64_t mask = is64 ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
+    const std::uint64_t left = reg(rn) & mask;
+    std::uint64_t result = 0;
+    if (opc == 0U || opc == 3U) result = left & immediate;
+    else if (opc == 1U) result = left | immediate;
+    else result = left ^ immediate;
+    result &= mask;
+    set_reg(rd, result);
+    if (opc == 3U) {
+      const unsigned width = is64 ? 64U : 32U;
+      state_.n = ((result >> (width - 1U)) & 1U) != 0;
+      state_.z = result == 0;
+      state_.c = false;
+      state_.v = false;
+    }
   } else if (matches(insn, 0x1F200000U, 0x0B000000U)) { // ADD/SUB shifted register W/X
     const bool is64 = (insn >> 31) != 0;
     const bool sub = (insn & (1U << 30)) != 0;
