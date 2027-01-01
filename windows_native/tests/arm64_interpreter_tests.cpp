@@ -62,6 +62,65 @@ int main(){
             test_branch_cpu.state().x[1]==0 && test_branch_cpu.state().x[2]==2,
             "TBZ/TBNZ register-bit branch behavior failed");
 
+
+    // Conditional select, multiply-accumulate, divide and variable-shift coverage.
+    std::vector<std::uint8_t> extended_integer(128, 0);
+    const std::uint32_t extended_ops[] = {
+      0xF100001Fu, // CMP X0, #0 => Z=1, C=1
+      0xD2800101u, // MOVZ X1, #8
+      0xD2800042u, // MOVZ X2, #2
+      0x9A820023u, // CSEL X3, X1, X2, EQ
+      0x9A821424u, // CSINC X4, X1, X2, NE
+      0xDA820025u, // CSINV X5, X1, X2, EQ
+      0xDA821426u, // CSNEG X6, X1, X2, NE
+      0x9AC20827u, // UDIV X7, X1, X2
+      0x9AC20C28u, // SDIV X8, X1, X2
+      0x9AC22029u, // LSLV X9, X1, X2
+      0x9AC2242Au, // LSRV X10, X1, X2
+      0x9AC2282Bu, // ASRV X11, X1, X2
+      0x9AC22C2Cu, // RORV X12, X1, X2
+      0x9B020C2Du, // MADD X13, X1, X2, X3
+      0x9B028C2Eu, // MSUB X14, X1, X2, X3
+      0x5280000Fu, // MOVZ W15, #0
+      0x510021EFu, // SUB W15, W15, #8
+      0x1AC20DF0u, // SDIV W16, W15, W2
+      0x1AC209F1u, // UDIV W17, W15, W2
+      0xD4000001u  // SVC
+    };
+    for (std::size_t i = 0; i < std::size(extended_ops); ++i)
+      put32(extended_integer, i * 4, extended_ops[i]);
+    auto extended_integer_reference = extended_integer;
+    Interpreter extended_integer_cpu(base, extended_integer_reference);
+    const auto extended_integer_expected = extended_integer_cpu.run(32);
+    CpuState extended_integer_actual_state{};
+    extended_integer_actual_state.pc = base;
+    const auto extended_integer_actual = jit.run(extended_integer_actual_state, extended_integer, base, 32);
+    require(extended_integer_actual.halted && extended_integer_expected.halted &&
+            extended_integer_actual.instructions == 20 &&
+            extended_integer_actual.instructions == extended_integer_expected.instructions,
+            "conditional-select/multiply/divide/variable-shift sequence did not retire 20 instructions");
+    const std::uint64_t known[] = {
+      8u, 3u, 8u, 0xfffffffffffffffeull, 4u, 4u, 32u, 2u, 2u,
+      0x2000000000000002ull, 24u, 0xfffffffffffffff8ull,
+      0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull
+    };
+    const unsigned registers[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+    for (std::size_t i = 0; i < std::size(known); ++i)
+      require(extended_integer_actual_state.x[registers[i]] == known[i],
+              "extended ARM64 integer instruction known-answer mismatch");
+    require(extended_integer_actual_state.z && extended_integer_actual_state.c &&
+            !extended_integer_actual_state.n && !extended_integer_actual_state.v,
+            "conditional-select and data-processing operations unexpectedly changed NZCV");
+
+    std::vector<std::uint8_t> divide_zero(16, 0);
+    put32(divide_zero, 0, 0x9AC20820u); // UDIV X0, X1, X2
+    put32(divide_zero, 4, 0xD4000001u);
+    Interpreter divide_zero_cpu(base, divide_zero);
+    divide_zero_cpu.state().x[1] = 99;
+    divide_zero_cpu.state().x[2] = 0;
+    require(divide_zero_cpu.run(4).halted && divide_zero_cpu.state().x[0] == 0,
+            "AArch64 divide-by-zero must produce zero");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
