@@ -53,7 +53,9 @@ int main() {
     put32(integer_memory, 16, 0x8A040065u); // AND X5, X3, X4
     put32(integer_memory, 20, 0xAA0208A6u); // ORR X6, X5, X2, LSL #2
     put32(integer_memory, 24, 0xCA0100C7u); // EOR X7, X6, X1
-    put32(integer_memory, 28, 0xD4000001u); // SVC
+    put32(integer_memory, 28, 0xCAC207E8u); // EOR X8, XZR, X2, ROR #1
+    put32(integer_memory, 32, 0x4A220429u); // EON W9, W1, W2, LSL #1
+    put32(integer_memory, 36, 0xD4000001u); // SVC
     auto integer_reference_memory = integer_memory;
     Interpreter integer_reference(base, integer_reference_memory);
     const auto integer_expected = integer_reference.run(16);
@@ -62,12 +64,14 @@ int main() {
     const auto integer_actual = jit.run(integer_actual_state, integer_memory, base, 16);
     require(integer_actual.halted && integer_expected.halted, "integer JIT/reference did not halt");
     require(integer_actual.instructions == integer_expected.instructions, "integer JIT retired count differs");
-    for (unsigned reg = 1; reg <= 7; ++reg)
+    for (unsigned reg = 1; reg <= 9; ++reg)
       require(integer_actual_state.x[reg] == integer_reference.state().x[reg],
               "shifted-register arithmetic/logical result differs from interpreter");
     require(integer_actual_state.x[3] == 13 && integer_actual_state.x[4] == 13 &&
             integer_actual_state.x[5] == 13 && integer_actual_state.x[6] == 13 &&
-            integer_actual_state.x[7] == 10,
+            integer_actual_state.x[7] == 10 &&
+            integer_actual_state.x[8] == 0x8000000000000001ull &&
+            integer_actual_state.x[9] == 0xfffffffeull,
             "shifted-register arithmetic/logical known-answer values are incorrect");
 
     std::vector<std::uint8_t> wide_shift_memory(64, 0);
