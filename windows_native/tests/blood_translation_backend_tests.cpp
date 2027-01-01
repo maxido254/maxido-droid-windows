@@ -346,6 +346,46 @@ int main() {
             divide_zero_cpu.x[0] == 0 && divide_zero_reference.state().x[0] == 0,
             "Blood and C++ divide-by-zero behavior diverged");
 
+    // Blood DLL differential test for logical-immediate bitmask operations.
+    constexpr std::uint64_t logical_immediate_base = base + 0x6000;
+    std::vector<std::uint8_t> logical_immediate_memory(32, 0);
+    const std::uint32_t logical_immediate_ops[] = {
+      0x92089C20u, 0xB2009C23u, 0xD2407C24u, 0x52800001u, 0x72001C25u, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(logical_immediate_ops); ++i)
+      put32(logical_immediate_memory, i * 4, logical_immediate_ops[i]);
+    auto logical_immediate_reference_memory = logical_immediate_memory;
+    atl::arm64::Interpreter logical_immediate_reference(logical_immediate_base, logical_immediate_reference_memory);
+    logical_immediate_reference.state().x[1] = 0x123456789ABCDEF0ull;
+    logical_immediate_reference.state().n = true;
+    logical_immediate_reference.state().z = false;
+    logical_immediate_reference.state().c = true;
+    logical_immediate_reference.state().v = true;
+    const auto logical_immediate_expected = logical_immediate_reference.run(8);
+    atl::arm64::CpuState logical_immediate_cpu{};
+    logical_immediate_cpu.pc = logical_immediate_base;
+    logical_immediate_cpu.x[1] = 0x123456789ABCDEF0ull;
+    logical_immediate_cpu.n = true;
+    logical_immediate_cpu.z = false;
+    logical_immediate_cpu.c = true;
+    logical_immediate_cpu.v = true;
+    const auto logical_immediate_result = backend.run(logical_immediate_cpu, logical_immediate_memory,
+                                                       logical_immediate_base, 8);
+    require(logical_immediate_result.halted && logical_immediate_expected.halted &&
+            logical_immediate_result.instructions == 6 &&
+            logical_immediate_result.instructions == logical_immediate_expected.instructions &&
+            logical_immediate_cpu.x[0] == 0x120056009A00DE00ull &&
+            logical_immediate_cpu.x[3] == 0x12FF56FF9AFFDEFFull &&
+            logical_immediate_cpu.x[4] == 0x123456786543210Full &&
+            logical_immediate_cpu.x[5] == 0 &&
+            logical_immediate_cpu.n == logical_immediate_reference.state().n &&
+            logical_immediate_cpu.z == logical_immediate_reference.state().z &&
+            logical_immediate_cpu.c == logical_immediate_reference.state().c &&
+            logical_immediate_cpu.v == logical_immediate_reference.state().v &&
+            logical_immediate_cpu.pc == logical_immediate_reference.state().pc &&
+            logical_immediate_cpu.instructions_executed == logical_immediate_reference.state().instructions_executed,
+            "Blood logical-immediate bitmask execution diverged from C++ reference");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
