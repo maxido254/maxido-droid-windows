@@ -1,6 +1,7 @@
 #include "atl/arm64_interpreter.h"
 
 #include <limits>
+#include <bit>
 
 namespace atl::arm64 {
 namespace {
@@ -165,6 +166,76 @@ void Interpreter::step() {
       state_.c = false;
       state_.v = false;
     }
+  } else if (matches(insn, 0x1FE00C00U, 0x1A800000U)) { // CSEL / CSINC / CSINV / CSNEG
+    const bool is64 = (insn >> 31) != 0;
+    const auto mask = is64 ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
+    const unsigned condition = (insn >> 12) & 0xfU;
+    const unsigned rm = (insn >> 16) & 31U;
+    const unsigned mode = (((insn >> 30) & 1U) << 1) | ((insn >> 10) & 1U);
+    const auto left = reg(rn) & mask;
+    const auto right = reg(rm) & mask;
+    std::uint64_t result = left;
+    if (!condition_holds(state_, condition)) {
+      if (mode == 0U) result = right;
+      else if (mode == 1U) result = (right + 1U) & mask;
+      else if (mode == 2U) result = (~right) & mask;
+      else result = (std::uint64_t{0} - right) & mask;
+    }
+    set_reg(rd, result);
+  } else if (matches(insn, 0x7FE00000U, 0x1AC00000U)) { // UDIV / SDIV / variable shifts
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned operation = (insn >> 10) & 0x3fU;
+    const unsigned rm = (insn >> 16) & 31U;
+    const unsigned width = is64 ? 64U : 32U;
+    const std::uint64_t mask = is64 ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
+    const std::uint64_t left = reg(rn) & mask;
+    const std::uint64_t right = reg(rm) & mask;
+    const unsigned amount = static_cast<unsigned>(right & (width - 1U));
+    std::uint64_t result = 0;
+    if (operation == 0x02U) { // UDIV
+      result = right == 0 ? 0 : left / right;
+    } else if (operation == 0x03U) { // SDIV
+      if (right != 0) {
+        if (is64) {
+          const auto numerator = std::bit_cast<std::int64_t>(left);
+          const auto denominator = std::bit_cast<std::int64_t>(right);
+          const auto quotient = numerator == std::numeric_limits<std::int64_t>::min() && denominator == -1
+              ? numerator : numerator / denominator;
+          result = static_cast<std::uint64_t>(quotient);
+        } else {
+          const auto numerator = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(left));
+          const auto denominator = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(right));
+          const auto quotient = numerator == std::numeric_limits<std::int32_t>::min() && denominator == -1
+              ? numerator : numerator / denominator;
+          result = static_cast<std::uint32_t>(quotient);
+        }
+      }
+    } else if (operation == 0x08U) { // LSLV
+      result = (left << amount) & mask;
+    } else if (operation == 0x09U) { // LSRV
+      result = left >> amount;
+    } else if (operation == 0x0AU) { // ASRV
+      if (is64) result = static_cast<std::uint64_t>(std::bit_cast<std::int64_t>(left) >> amount);
+      else result = static_cast<std::uint32_t>(std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(left)) >> amount);
+    } else if (operation == 0x0BU) { // RORV
+      result = amount == 0U ? left : ((left >> amount) | (left << (width - amount))) & mask;
+    } else {
+      throw CpuError("unsupported AArch64 two-source operation");
+    }
+    set_reg(rd, result & mask);
+  } else if (matches(insn, 0x7FE00000U, 0x1B000000U)) { // MADD / MSUB
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned rm = (insn >> 16) & 31U;
+    const unsigned ra = (insn >> 10) & 31U;
+    const std::uint64_t mask = is64 ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
+    const auto lhs = reg(rn) & mask;
+    const auto rhs = reg(rm) & mask;
+    const auto addend = reg(ra) & mask;
+    const auto product = (lhs * rhs) & mask;
+    const auto result = (insn & (1U << 15)) != 0
+        ? (addend - product) & mask
+        : (product + addend) & mask;
+    set_reg(rd, result);
   } else if (matches(insn, 0x1F000000U, 0x11000000U)) { // ADD/SUB immediate W/X
     const bool is64 = (insn >> 31) != 0;
     const bool sub = (insn & (1U << 30)) != 0;
