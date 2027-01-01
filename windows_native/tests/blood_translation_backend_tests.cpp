@@ -386,6 +386,49 @@ int main() {
             logical_immediate_cpu.instructions_executed == logical_immediate_reference.state().instructions_executed,
             "Blood logical-immediate bitmask execution diverged from C++ reference");
 
+    // Blood DLL differential test for extended-register arithmetic and SP addressing.
+    constexpr std::uint64_t extended_register_base = base + 0x7000;
+    std::vector<std::uint8_t> extended_register_memory(32, 0);
+    const std::uint32_t extended_register_ops[] = {
+      0x8B224020u, 0xAB25C883u, 0xCB2804E6u, 0x6B2BA149u, 0x8B2C4FFFu, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(extended_register_ops); ++i)
+      put32(extended_register_memory, i * 4, extended_register_ops[i]);
+    auto extended_register_reference_memory = extended_register_memory;
+    atl::arm64::Interpreter extended_register_reference(extended_register_base, extended_register_reference_memory);
+    atl::arm64::CpuState extended_register_cpu{};
+    extended_register_cpu.pc = extended_register_base;
+    for (auto* state : {&extended_register_reference.state(), &extended_register_cpu}) {
+      state->x[1] = 0x10u;
+      state->x[2] = 0xFFFFFFFFu;
+      state->x[4] = 5u;
+      state->x[5] = 0xFFFFFFFFu;
+      state->x[7] = 20u;
+      state->x[8] = 0xFFu;
+      state->x[10] = 100u;
+      state->x[11] = 0xFFFF8001u;
+      state->sp = 1000u;
+      state->x[12] = 3u;
+    }
+    const auto extended_register_expected = extended_register_reference.run(8);
+    const auto extended_register_result = backend.run(extended_register_cpu, extended_register_memory,
+                                                       extended_register_base, 8);
+    require(extended_register_result.halted && extended_register_expected.halted &&
+            extended_register_result.instructions == 6 &&
+            extended_register_result.instructions == extended_register_expected.instructions &&
+            extended_register_cpu.x[0] == 0x10000000Full &&
+            extended_register_cpu.x[3] == 1u &&
+            extended_register_cpu.x[6] == 0xFFFFFFFFFFFFFE16ull &&
+            extended_register_cpu.x[9] == 32867u &&
+            extended_register_cpu.sp == 1024u &&
+            extended_register_cpu.n == extended_register_reference.state().n &&
+            extended_register_cpu.z == extended_register_reference.state().z &&
+            extended_register_cpu.c == extended_register_reference.state().c &&
+            extended_register_cpu.v == extended_register_reference.state().v &&
+            extended_register_cpu.pc == extended_register_reference.state().pc &&
+            extended_register_cpu.instructions_executed == extended_register_reference.state().instructions_executed,
+            "Blood extended-register arithmetic diverged from C++ reference");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
