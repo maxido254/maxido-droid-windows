@@ -161,6 +161,60 @@ int main() {
             flags_reference.state().v == flags_cpu.v,
             "Blood and C++ NZCV arithmetic semantics diverged");
 
+    // Differential proof for the expanded integer ISA in the actual Blood DLL.
+    // This includes shifted-register arithmetic, ROR, inverted logical operands,
+    // logical flag updates and the SVC host boundary.
+    constexpr std::uint64_t integer_base = base + 0x1000;
+    std::vector<std::uint8_t> integer_memory(128, 0);
+    put32(integer_memory, 0, 0xD28000E1u); // MOVZ X1, #7
+    put32(integer_memory, 4, 0xD2800062u); // MOVZ X2, #3
+    put32(integer_memory, 8, 0x8B020423u); // ADD X3, X1, X2, LSL #1
+    put32(integer_memory, 12, 0x4B420864u); // SUB W4, W3, W2, LSR #2
+    put32(integer_memory, 16, 0xCAC207E5u); // EOR X5, XZR, X2, ROR #1
+    put32(integer_memory, 20, 0x4A220426u); // EON W6, W1, W2, LSL #1
+    put32(integer_memory, 24, 0xEA0203E7u); // ANDS X7, XZR, X2
+    put32(integer_memory, 28, 0xD4000001u); // SVC
+
+    atl::arm64::CpuState integer_cpu{};
+    integer_cpu.pc = integer_base;
+    const auto integer_result = backend.run(integer_cpu, integer_memory, integer_base, 16);
+    require(integer_result.halted && integer_result.instructions == 8,
+            "Blood expanded integer ISA sequence did not halt after eight instructions");
+
+    std::vector<std::uint8_t> integer_reference_memory(128, 0);
+    put32(integer_reference_memory, 0, 0xD28000E1u);
+    put32(integer_reference_memory, 4, 0xD2800062u);
+    put32(integer_reference_memory, 8, 0x8B020423u);
+    put32(integer_reference_memory, 12, 0x4B420864u);
+    put32(integer_reference_memory, 16, 0xCAC207E5u);
+    put32(integer_reference_memory, 20, 0x4A220426u);
+    put32(integer_reference_memory, 24, 0xEA0203E7u);
+    put32(integer_reference_memory, 28, 0xD4000001u);
+    atl::arm64::Interpreter integer_reference(integer_base, integer_reference_memory);
+    const auto integer_reference_result = integer_reference.run(16);
+    require(integer_reference_result.halted &&
+            integer_reference_result.instructions == integer_result.instructions,
+            "Blood and C++ shifted/logical instruction stop conditions diverged");
+    require(integer_cpu.x[3] == 13u &&
+            integer_cpu.x[4] == 13u &&
+            integer_cpu.x[5] == 0x8000000000000001ull &&
+            integer_cpu.x[6] == 0xFFFFFFFEull &&
+            integer_cpu.x[7] == 0u,
+            "Blood shifted/logical instruction known-answer values are incorrect");
+    require(integer_reference.state().x[3] == integer_cpu.x[3] &&
+            integer_reference.state().x[4] == integer_cpu.x[4] &&
+            integer_reference.state().x[5] == integer_cpu.x[5] &&
+            integer_reference.state().x[6] == integer_cpu.x[6] &&
+            integer_reference.state().x[7] == integer_cpu.x[7] &&
+            integer_reference.state().n == integer_cpu.n &&
+            integer_reference.state().z == integer_cpu.z &&
+            integer_reference.state().c == integer_cpu.c &&
+            integer_reference.state().v == integer_cpu.v &&
+            integer_reference.state().pc == integer_cpu.pc &&
+            integer_reference.state().halted == integer_cpu.halted &&
+            integer_reference.state().instructions_executed == integer_cpu.instructions_executed,
+            "Blood and C++ expanded integer CPU state diverged");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
