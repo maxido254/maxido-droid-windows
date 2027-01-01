@@ -67,8 +67,30 @@ WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 gues
 ### ELF and ARM64 guest foundations
 
 - The ELF64 guest-image mapper bounds PT_LOAD mappings, parses dynamic metadata and applies a limited RELA subset for AArch64 and x86_64. Unsupported relocations, DT_REL and text relocations are rejected.
-- The AArch64 interpreter executes a deliberately small integer/control-flow instruction subset with bounded guest-memory accesses and an instruction budget.
-- These pieces are not a full Android linker or a production ARM64 translator. Missing pieces include complete dynamic symbol/hash handling, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind registration, full relocations, the full AArch64 ISA, SIMD/FP, atomics, exceptions and execution of native code from APKs.
+- The original C++ AArch64 interpreter remains as a reference implementation.
+- The Windows x64 basic-block JIT emits a tested integer subset, including shifted-register arithmetic, logical operations with optional inversion, and LSL/LSR/ASR/ROR operand shifts. It remains a diagnostic/first-tier compiler with interpreter fallback, not a full ART native-code backend.
+- A separate Blood 0.0.26 package (`blood_runtime/`) now implements a bounded AArch64 interpreter core and exports a versioned C ABI. The Windows host can load the Blood DLL, validate its ABI, and adapt the Blood wire-state to the existing `atl::arm64::CpuState` interface.
+- The Blood ARM64 interpreter now covers MOVZ/MOVK; ADD/SUB immediate, shifted-register and extended-register arithmetic with NZCV; ADC/ADCS/SBC/SBCS carry-chain arithmetic; shifted and logical-immediate AND/ORR/EOR/ANDS operations; CSEL/CSINC/CSINV/CSNEG; MADD/MSUB; UDIV/SDIV; LSLV/LSRV/ASRV/RORV; B/BL, B.cond, BR/RET, CBZ/CBNZ, TBZ/TBNZ, ADR/ADRP, unsigned-offset byte/halfword/word/doubleword LDR/STR, NOP and SVC/BRK host trap boundaries. Unsupported instructions and invalid encodings fail closed.
+- The separate Windows x64 JIT emits native code for a smaller integer subset; ADC/SBC, extended-register, logical-immediate, CSEL-family, MADD/MSUB, division, variable-shift, B.cond/TBZ/TBNZ and flag-setting operations use the tested reference-interpreter fallback. Blood remains an interpreter DLL. Both execution paths can return to the ELF runner at an SVC boundary, but neither is integrated into APK JNI/ART native-library loading.
+- These pieces are not a full Android linker or production ARM64 translator. Missing pieces include complete dynamic symbol/hash handling, Android linker namespaces, TLS, IFUNC/IRELATIVE, RELRO, constructors, unwind registration, full relocations, the full AArch64 ISA, SIMD/FP, atomics, exceptions and execution of native code from APKs.
+
+### Blood translation runtime
+
+The first Blood-backed ARM64 execution module is built separately from the host:
+
+```powershell
+.\scripts\build-blood-runtime.ps1 -BloodExe C:\path\to\blood.exe
+```
+
+The script runs the Blood package tests, builds `atl_blood_runtime.dll` and its generated C header, then compiles and runs a native Windows host smoke test against the DLL. Blood 0.0.26 is pinned in CI by SHA-256. Windows x64 support in Blood 0.x is experimental.
+
+The DLL is not automatically used by `apk-run` to launch APKs. A separate `arm64-elf-run` diagnostic maps an AArch64 ET_DYN image with the existing ELF loader, initializes a bounded guest stack, and executes its entry point through Blood or the x64 JIT:
+
+```powershell
+.\build\windows-native\Release\arm64-elf-run.exe .\libguest.so .\build\blood-runtime\atl_blood_runtime.dll --linux-syscalls 1000000
+```
+
+This path rejects non-AArch64 images, missing entry points and unresolved dynamic symbols. By default, SVC/BRK stop at the host boundary. The explicit `--linux-syscalls` mode handles only a diagnostic AArch64 Linux subset: `write` to stdout/stderr, `getpid`, `gettid`, `clock_gettime` for realtime/monotonic clocks, `getrandom`, `exit` and `exit_group`; unsupported calls return `-ENOSYS`. It does not implement guest `read`/file descriptors, `brk`/`mmap`/`mprotect`, futexes, signals, process/thread creation, Android-specific syscalls, memory-page permissions or Bionic. This is not a kernel or security sandbox. Shared libraries without an executable entry point still require a real Android linker/JNI loader.
 
 ### Binder-style services
 
@@ -94,9 +116,9 @@ WinAnd runs x86-64 Android guest code on Windows x64; it does not run ARM64 gues
 - GCC 14 C++20 Release configure/build: **passed**.
 - GCC CTest: **15/15 passed**.
 - Python `unittest discover`: **16 passed**.
-- Existing experimental DEX interpreter regression samples: **5 passed**.
-- Clang 17 `-Wall -Wextra -Wpedantic -Werror`: core runtime library, `apk-run`, framework-service tests and runtime integration tests built; the two focused framework/runtime integration tests passed. A full aggregate Clang build exceeded the session build timeout before all legacy test executables completed.
-- Native MSVC/Windows SDK build and Windows device tests: **not run/observed in this session**. The Windows-only Win32, ANGLE, XAudio2 and WASAPI translation units still require the Windows CI build to validate them.
+- Existing experimental DEX interpreter regression samples: **5 passed**. The Windows workflow now selects Temurin JDK 17 explicitly so the Java runtime-identity smoke test is not run under the runner's legacy JDK 8.
+- Blood 0.0.26 Windows x64 runtime: **14/14 package tests passed**, DLL and generated C header built, and the native C++ host matched the C++ reference interpreter on CSEL/MADD/divide/variable-shift, logical-immediate bitmask, extended-register ADD/SUB, and ADC/SBC carry-chain sequences. The synthetic ELF then executed `exit(0)` through the host SVC dispatcher: Blood retired three instructions and exited with status 0; the x64 JIT also retired three instructions, compiled one block, and exited with status 0. Push [53184315245](https://github.com/maxido254/maxido-droid-windows/actions/runs/53184315245) · PR [53184320798](https://github.com/maxido254/maxido-droid-windows/actions/runs/53184320798).
+- Native Windows x64 MSVC/Windows SDK build: **passed** (all native tools, runtime foundations, Win32 platform code and test executables compiled). Windows CTest: **18 passed, 1 intentionally skipped (19 total, 0 failed)**; the skipped Blood adapter entry is exercised with the actual DLL by the dedicated Blood workflow. This includes the new `arm64-linux-syscall-tests`. Python unit tests: **16/16 passed**, including the Java runtime-identity check under Temurin JDK 17 (CI [53184315243](https://github.com/maxido254/maxido-droid-windows/actions/runs/53184315243)).
 
 ## What is still required for real APK execution
 

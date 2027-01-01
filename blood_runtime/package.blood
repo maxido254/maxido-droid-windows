@@ -1,0 +1,6 @@
+Package {
+    name: "atl.blood.runtime"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["atl_blood_*"] }
+}
