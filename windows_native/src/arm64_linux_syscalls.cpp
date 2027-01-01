@@ -185,21 +185,18 @@ LinuxSyscallResult LinuxSyscallDispatcher::dispatch(
         result = static_cast<std::int64_t>(current_brk_);
         break;
       }
-      std::size_t old_offset = 0;
-      std::size_t new_offset = 0;
+      std::size_t clear_offset = 0;
       const auto clear_begin = std::min(current_brk_, requested);
       const auto clear_end = std::max(current_brk_, requested);
-      if (!guest_range(guest_memory, guest_base, clear_begin, clear_end - clear_begin, old_offset) ||
-          !guest_range(guest_memory, guest_base, clear_end, 0, new_offset)) {
+      if (!guest_range(guest_memory, guest_base, clear_begin, clear_end - clear_begin, clear_offset)) {
         result = static_cast<std::int64_t>(current_brk_);
         break;
       }
-      if (requested > current_brk_)
-        std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset),
-                  guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset + (requested - current_brk_)), 0);
-      else if (requested < current_brk_)
-        std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset),
-                  guest_memory.begin() + static_cast<std::ptrdiff_t>(old_offset + (current_brk_ - requested)), 0);
+      if (clear_end > clear_begin) {
+        const auto clear_size = static_cast<std::size_t>(clear_end - clear_begin);
+        std::fill(guest_memory.begin() + static_cast<std::ptrdiff_t>(clear_offset),
+                  guest_memory.begin() + static_cast<std::ptrdiff_t>(clear_offset + clear_size), 0);
+      }
       current_brk_ = requested;
       result = static_cast<std::int64_t>(current_brk_);
       break;
