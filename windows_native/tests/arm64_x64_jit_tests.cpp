@@ -102,6 +102,34 @@ int main() {
     const auto branch_result = jit.run(branch_state, branch_memory, base, 16);
     require(branch_result.halted && branch_state.x[1] == 0 && branch_state.x[2] == 2,
             "JIT conditional branch semantics failed");
+    // Branch families not yet emitted by the first-tier compiler must take the
+    // reference-interpreter fallback path without changing guest control flow.
+    std::vector<std::uint8_t> branch_fallback_memory(128, 0);
+    put32(branch_fallback_memory, 0, 0xD28000E0u); // MOVZ X0, #7
+    put32(branch_fallback_memory, 4, 0xF1001C1Fu); // SUBS XZR, X0, #7 (Z=1)
+    put32(branch_fallback_memory, 8, 0x54000040u); // B.EQ +8
+    put32(branch_fallback_memory, 12, 0xD2800021u); // MOVZ X1, #1 (skipped)
+    put32(branch_fallback_memory, 16, 0x36000042u); // TBZ X2, #0, +8 (taken)
+    put32(branch_fallback_memory, 20, 0xD2800063u); // MOVZ X3, #1 (skipped)
+    put32(branch_fallback_memory, 24, 0x370800E0u); // TBNZ X0, #1, +8 (taken)
+    put32(branch_fallback_memory, 28, 0xD2800084u); // MOVZ X4, #1 (skipped)
+    put32(branch_fallback_memory, 32, 0xD2800045u); // MOVZ X5, #2
+    put32(branch_fallback_memory, 36, 0xD4000001u); // SVC
+    auto branch_reference_memory = branch_fallback_memory;
+    Interpreter branch_reference(base, branch_reference_memory);
+    const auto branch_expected = branch_reference.run(16);
+    CpuState branch_actual_state{};
+    branch_actual_state.pc = base;
+    const auto branch_actual = jit.run(branch_actual_state, branch_fallback_memory, base, 16);
+    require(branch_actual.halted && branch_expected.halted &&
+            branch_actual.instructions == branch_expected.instructions &&
+            branch_actual_state.x[1] == 0u && branch_actual_state.x[3] == 0u &&
+            branch_actual_state.x[4] == 0u && branch_actual_state.x[5] == 2u &&
+            branch_actual_state.pc == branch_reference.state().pc &&
+            branch_actual_state.z == branch_reference.state().z &&
+            branch_actual_state.instructions_executed == branch_reference.state().instructions_executed,
+            "JIT fallback for B.cond/TBZ/TBNZ diverged from the reference interpreter");
+
     std::cout << "ARM64 x64 JIT differential tests passed; compiled blocks="
               << jit.compiled_blocks() << ", translated instructions="
               << jit.translated_instructions() << '\n';
