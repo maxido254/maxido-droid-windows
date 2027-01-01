@@ -316,7 +316,7 @@ int main() {
         std::cerr << "extended instruction mismatch: x" << reg
                   << " Blood=" << extended_integer_cpu.x[reg]
                   << " C++=" << extended_integer_reference.state().x[reg]
-                  << " expected=" << expected_registers[i] << '\\n';
+                  << " expected=" << expected_registers[i] << '\n';
       }
       require(extended_integer_cpu.x[reg] == expected_registers[i],
               "Blood extended ARM64 integer instruction known-answer mismatch");
