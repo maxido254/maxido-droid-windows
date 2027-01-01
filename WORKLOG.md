@@ -135,3 +135,12 @@ in this session.
 - Blood push run `53182249087` and PR run `53182254260`: 14/14 package tests passed; DLL/header built; Blood DLL C ABI differential suite and synthetic ET_DYN/JIT smoke tests passed.
 - Windows-native MSVC run `53182249066`: all targets built; CTest reported 17 passed and one intentionally skipped (18 total, zero failures); Python suite passed 16/16 with Temurin JDK 17. General test run `53182249068` passed.
 - Limits remain: the x64 JIT uses its tested interpreter fallback for extended-register ADD/SUB; Blood remains a bounded interpreter DLL; ART/JNI/Bionic/syscall/complete Android linker/Binder integration remains incomplete. No real APK launch is claimed.
+
+## 2027-01-01 — ARM64 ADC/SBC carry-chain arithmetic
+
+- Added ADC/ADCS/SBC/SBCS W/X instructions to the Blood interpreter and C++ reference interpreter. Carry-in is taken from NZCV.C, subtraction uses the architectural inverted-operand/no-borrow formulation, and flag-setting forms update N/Z/C/V.
+- Added chained known-answer tests covering carry-in preservation for ADC, signed overflow/carry behavior for ADCS, borrow propagation for SBC, W-width SBCS flags, and fail-closed rejection when a reserved instruction bit is set.
+- Added JIT fallback and actual Blood DLL-vs-C++ tests comparing result registers, NZCV, PC and retired instruction count.
+- Blood push run `53183151929` and PR run `53183156698`: 14/14 package tests passed, DLL/header built, and the host C ABI differential sequence passed.
+- Windows-native MSVC run `53183151967`: all native targets built; CTest reported 17 passed and one intentionally skipped (18 total, zero failures); the ARM64 reference interpreter and x64 JIT tests passed; Python suite passed 16/16 with Temurin JDK 17. General workflow `53183151875` passed.
+- The decoder also validates reserved low bits for ADC/SBC; malformed encodings fail closed. Limits remain: the x64 JIT uses interpreter fallback for these families; bitfield/SIMD/FP/atomic instructions, Android syscalls, Bionic/ART/JNI, full linker and Binder integration remain incomplete. No real APK launch is claimed.
