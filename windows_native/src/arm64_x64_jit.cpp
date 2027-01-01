@@ -193,12 +193,13 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
       }
     }
     if ((insn & 0x1F000000u) == 0x0A000000u &&
-        ((insn >> 29) & 3u) != 3u && (insn & (1u << 21)) == 0) { // AND/ORR/EOR shifted register
+        ((insn >> 29) & 3u) != 3u) { // AND/ORR/EOR shifted register, no flags
       const unsigned rm = (insn >> 16) & 31u;
       const unsigned shift = (insn >> 22) & 3u;
       const unsigned amount = (insn >> 10) & 0x3fu;
       const unsigned opc = (insn >> 29) & 3u;
-      if ((is64 || amount < 32u) && shift != 3u) {
+      const bool invert = (insn & (1u << 21)) != 0;
+      if (is64 || amount < 32u) {
         if (rn == 31) code.insert(code.end(), {0x31, 0xC0});
         else if (is64) load_rax(code, state_offset(rn, false));
         else load_eax(code, state_offset(rn, false));
@@ -207,7 +208,13 @@ X64Jit::CodeBlock X64Jit::compile(std::uint64_t pc,
         else { code.insert(code.end(), {0x8B, 0x91}); put32(code, static_cast<std::uint32_t>(state_offset(rm, false))); }
         if (amount != 0u) {
           if (is64) code.push_back(0x48);
-          code.insert(code.end(), {0xC1, static_cast<std::uint8_t>(shift == 0u ? 0xE2u : shift == 1u ? 0xEAu : 0xFAu), static_cast<std::uint8_t>(amount)});
+          const auto shift_opcode = static_cast<std::uint8_t>(
+              shift == 0u ? 0xE2u : shift == 1u ? 0xEAu : shift == 2u ? 0xFAu : 0xCAu);
+          code.insert(code.end(), {0xC1, shift_opcode, static_cast<std::uint8_t>(amount)});
+        }
+        if (invert) {
+          if (is64) code.insert(code.end(), {0x48, 0xF7, 0xD2}); // not rdx
+          else code.insert(code.end(), {0xF7, 0xD2}); // not edx
         }
         if (is64) code.insert(code.end(), {0x48, static_cast<std::uint8_t>(opc == 0u ? 0x21 : opc == 1u ? 0x09 : 0x31), 0xD0});
         else code.insert(code.end(), {static_cast<std::uint8_t>(opc == 0u ? 0x21 : opc == 1u ? 0x09 : 0x31), 0xD0});
