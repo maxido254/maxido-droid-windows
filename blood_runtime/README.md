@@ -11,7 +11,9 @@ separate Windows x64 basic-block JIT for the core integer subset.
 - Bounds-checked AArch64 instruction fetch and guest memory accesses.
 - MOVZ/MOVK; ADD/SUB immediate and shifted-register arithmetic with NZCV updates;
   AND/ORR/EOR and inverted logical shifted-register forms, including ANDS/BICS NZCV;
-  LSL/LSR/ASR shifts for arithmetic and LSL/LSR/ASR/ROR for logical operands.
+  CSEL/CSINC/CSINV/CSNEG conditional selects; MADD/MSUB multiply-accumulate;
+  UDIV/SDIV signed and unsigned division; LSLV/LSRV/ASRV/RORV variable shifts.
+- LSL/LSR/ASR shifts for arithmetic and LSL/LSR/ASR/ROR for logical operands.
 - B/BL, B.cond, BR/RET, CBZ/CBNZ and TBZ/TBNZ control flow; ADR/ADRP; scalar
   unsigned-offset LDR/STR for 8/16/32/64-bit values; NOP; SVC/BRK host stop boundaries.
 - Unsupported instructions and invalid guest memory accesses fail closed.
@@ -22,9 +24,10 @@ The Windows host also includes a runtime-generated x64 basic-block compiler
 (`atl::arm64::X64Jit`). It emits native x64 for NOP, MOVZ/MOVK, non-flag-setting
 ADD/SUB immediate and shifted-register arithmetic, AND/ORR/EOR shifted-register
 operations (including inverted operands), and LSL/LSR/ASR/ROR logical shifts,
-ADR/ADRP, B/BL and CBZ/CBNZ. Unsupported instructions—including B.cond, TBZ/TBNZ,
-flag-setting arithmetic/logical operations and other unsupported encodings—fall back
-one instruction at a time to the C++ reference interpreter. Blocks use W^X memory
+ADR/ADRP, B/BL and CBZ/CBNZ. Newly supported CSEL-family, MADD/MSUB, divide and
+variable-shift instructions currently use the one-instruction C++ reference fallback,
+alongside B.cond, TBZ/TBNZ, flag-setting arithmetic/logical operations and other
+unsupported encodings. Blocks use W^X memory
 permissions and exact instruction-budget checks. This is a first JIT tier, not full
 AArch64 ISA coverage or a persistent block cache. The Blood DLL itself remains a
 bounded interpreter and is not yet the full JIT backend. Linux builds do not execute
@@ -52,4 +55,4 @@ Blood is pre-alpha. Keep the compiler version pinned and run the ABI proof suite
 when upgrading it.
 
 
-The native x64 JIT includes shifted-register ADD/SUB plus AND/ORR/EOR operations with optional operand inversion and LSL/LSR/ASR/ROR shifts. Differential regression tests compare the emitted native blocks with the reference interpreter and check 32-bit and 64-bit results. Flag-setting arithmetic and logical instructions remain interpreter fallback. The Blood DLL remains a bounded interpreter; the separate x64 JIT is currently an ELF diagnostic path, not yet integrated into ART/JNI library loading.
+The native x64 JIT includes shifted-register ADD/SUB plus AND/ORR/EOR operations with optional operand inversion and LSL/LSR/ASR/ROR shifts. Differential regression tests compare emitted native blocks with the reference interpreter and check 32-bit and 64-bit results. CSEL/CSINC/CSINV/CSNEG, MADD/MSUB, UDIV/SDIV and LSLV/LSRV/ASRV/RORV are now supported by both the Blood interpreter and C++ reference interpreter; the x64 JIT intentionally dispatches these instructions through its tested interpreter fallback. Flag-setting arithmetic and logical instructions also remain interpreter fallback. The Blood DLL remains a bounded interpreter; the separate x64 JIT is currently an ELF diagnostic path, not yet integrated into ART/JNI library loading.
