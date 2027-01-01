@@ -261,6 +261,39 @@ void Interpreter::step() {
       state_.c = false;
       state_.v = false;
     }
+  } else if (matches(insn, 0x1FE00000U, 0x1A000000U)) { // ADC / ADCS / SBC / SBCS
+    const bool is64 = (insn >> 31) != 0;
+    const bool sub = (insn & (1U << 30)) != 0;
+    const bool set_flags = (insn & (1U << 29)) != 0;
+    const unsigned rm = (insn >> 16) & 31U;
+    const std::uint64_t width_mask = is64
+        ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
+    const unsigned width = is64 ? 64U : 32U;
+    const std::uint64_t left = reg(rn) & width_mask;
+    const std::uint64_t right = reg(rm) & width_mask;
+    const std::uint64_t operand = sub ? (right ^ width_mask) : right;
+    const std::uint64_t carry_in = state_.c ? 1U : 0U;
+    std::uint64_t result = 0;
+    bool carry_out = false;
+    if (is64) {
+      const auto partial = left + operand;
+      const bool carry_first = partial < left;
+      result = partial + carry_in;
+      const bool carry_second = result < partial;
+      carry_out = carry_first || carry_second;
+    } else {
+      const auto wide = left + operand + carry_in;
+      result = wide & width_mask;
+      carry_out = wide > width_mask;
+    }
+    set_reg(rd, result & width_mask);
+    if (set_flags) {
+      const auto sign = std::uint64_t{1} << (width - 1U);
+      state_.n = ((result & sign) != 0U);
+      state_.z = ((result & width_mask) == 0U);
+      state_.c = carry_out;
+      state_.v = (((~(left ^ operand)) & (left ^ result)) & sign) != 0U;
+    }
   } else if (matches(insn, 0x1FE00000U, 0x1A800000U)) { // CSEL / CSINC / CSINV / CSNEG
     const bool is64 = (insn >> 31) != 0;
     const auto mask = is64 ? std::numeric_limits<std::uint64_t>::max() : 0xffffffffULL;
