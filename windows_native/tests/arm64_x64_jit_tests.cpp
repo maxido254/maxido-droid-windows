@@ -168,6 +168,42 @@ int main() {
             extended_actual_state.v == extended_reference.state().v,
             "JIT reference fallback diverged on conditional select/multiply/divide/variable shifts");
 
+    // Logical-immediate operations currently use the reference fallback.
+    std::vector<std::uint8_t> logical_immediate(32, 0);
+    const std::uint32_t logical_ops[] = {
+      0x92089C20u, 0xB2009C23u, 0xD2407C24u, 0x52800001u, 0x72001C25u, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(logical_ops); ++i)
+      put32(logical_immediate, i * 4, logical_ops[i]);
+    auto logical_reference_memory = logical_immediate;
+    Interpreter logical_reference(base, logical_reference_memory);
+    logical_reference.state().x[1] = 0x123456789ABCDEF0ull;
+    logical_reference.state().n = true;
+    logical_reference.state().z = false;
+    logical_reference.state().c = true;
+    logical_reference.state().v = true;
+    const auto logical_expected = logical_reference.run(8);
+    CpuState logical_actual_state{};
+    logical_actual_state.pc = base;
+    logical_actual_state.x[1] = 0x123456789ABCDEF0ull;
+    logical_actual_state.n = true;
+    logical_actual_state.z = false;
+    logical_actual_state.c = true;
+    logical_actual_state.v = true;
+    const auto logical_actual = jit.run(logical_actual_state, logical_immediate, base, 8);
+    require(logical_actual.halted && logical_expected.halted &&
+            logical_actual.instructions == 6 &&
+            logical_actual.instructions == logical_expected.instructions &&
+            logical_actual_state.x[0] == 0x120056009A00DE00ull &&
+            logical_actual_state.x[3] == 0x12FF56FF9AFFDEFFull &&
+            logical_actual_state.x[4] == 0x123456786543210Full &&
+            logical_actual_state.x[5] == 0 &&
+            logical_actual_state.n == logical_reference.state().n &&
+            logical_actual_state.z == logical_reference.state().z &&
+            logical_actual_state.c == logical_reference.state().c &&
+            logical_actual_state.v == logical_reference.state().v,
+            "JIT logical-immediate fallback diverged from reference interpreter");
+
     std::cout << "ARM64 x64 JIT differential tests passed; compiled blocks="
               << jit.compiled_blocks() << ", translated instructions="
               << jit.translated_instructions() << '\n';
