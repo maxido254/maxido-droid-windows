@@ -114,8 +114,9 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 - Blood state is a 280-byte little-endian record with x0-x30, SP, PC, NZCV,
   halt state and retired-instruction count.
 - The current instruction subset includes MOVZ/MOVK; ADD/SUB immediate and shifted-register
-  arithmetic with NZCV; shifted logical operations including inverted operands and
-  ANDS/BICS flags; CSEL/CSINC/CSINV/CSNEG; MADD/MSUB; UDIV/SDIV; LSLV/LSRV/ASRV/RORV;
+  arithmetic with NZCV; logical-immediate AND/ORR/EOR/ANDS bitmasks and shifted logical operations including
+  inverted operands and ANDS/BICS flags; CSEL/CSINC/CSINV/CSNEG; MADD/MSUB; UDIV/SDIV;
+  LSLV/LSRV/ASRV/RORV;
   B/BL, B.cond, BR/RET, CBZ/CBNZ, TBZ/TBNZ, ADR/ADRP, scalar unsigned-offset LDR/STR
   for 8/16/32/64-bit values, NOP and SVC/BRK stop boundaries. Unsupported opcodes fail closed.
 - `arm64-elf-run` now maps a standalone AArch64 ET_DYN image, creates a bounded guest
@@ -124,19 +125,19 @@ wire-state to the existing `atl::arm64::CpuState` interface.
 - The C++ interpreter remains the reference path. The Blood backend is not yet
   selected by `apk-run` or integrated with Android's JNI `dlopen`/native-library lifecycle.
 - Latest Blood Windows x64 push run
-  [53180912588](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180912588)
+  [53181733130](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181733130)
   and PR run
-  [53180919856](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180919856)
+  [53181739114](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181739114)
   succeeded: all 14 Blood package tests passed, the DLL and generated header were
-  built, the C ABI host differential test exercised the new instruction sequence,
+  built, the C ABI host differential test exercised the logical-immediate masks,
   and the synthetic ET_DYN / x64 JIT smoke checks passed.
-- Latest Windows-native MSVC build
-  [53180899500](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180899500)
+- Windows-native MSVC run
+  [53181678996](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181678996)
   succeeded: all native targets compiled, 17 CTest entries passed and one Blood DLL
   test was intentionally skipped (18 total, zero failures). The Temurin JDK 17
   setup allowed the Java runtime-identity smoke test to pass; Python unit tests
   passed 16/16. The general workflow also passed:
-  [53180912395](https://github.com/maxido254/maxido-droid-windows/actions/runs/53180912395).
+  [53181733027](https://github.com/maxido254/maxido-droid-windows/actions/runs/53181733027).
 
 This is a real Blood implementation milestone, not a claim that the Android
 translation layer or APK execution is complete.
