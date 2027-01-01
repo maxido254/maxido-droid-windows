@@ -285,9 +285,9 @@ int main() {
     constexpr std::uint64_t extended_integer_base = base + 0x4000;
     std::vector<std::uint8_t> extended_integer_memory(128, 0);
     const std::uint32_t extended_integer_ops[] = {
-      0xF100001Fu, 0xD2800101u, 0xD2800042u, 0x9A820023u, 0x9A821424u,
+      0xF100001Fu, 0xD2800101u, 0xD2800042u, 0xD2800032u, 0x9A820023u, 0x9A821424u,
       0xDA820025u, 0xDA821426u, 0x9AC20827u, 0x9AC20C28u, 0x9AC22029u,
-      0x9AC2242Au, 0x9AC2282Bu, 0x9AC22C2Cu, 0x9B020C2Du, 0x9B028C2Eu,
+      0x9AC2242Au, 0x9AC2282Bu, 0x9AC22E4Cu, 0x9B020C2Du, 0x9B028C2Eu,
       0x5280000Fu, 0x510021EFu, 0x1AC20DF0u, 0x1AC209F1u, 0xD4000001u
     };
     for (std::size_t i = 0; i < std::size(extended_integer_ops); ++i)
@@ -300,15 +300,15 @@ int main() {
     const auto extended_integer_result = backend.run(extended_integer_cpu, extended_integer_memory,
                                                       extended_integer_base, 32);
     require(extended_integer_result.halted && extended_integer_reference_result.halted &&
-            extended_integer_result.instructions == 20 &&
+            extended_integer_result.instructions == 21 &&
             extended_integer_result.instructions == extended_integer_reference_result.instructions,
-            "Blood conditional-select/multiply/divide/variable-shift sequence did not retire 20 instructions");
+            "Blood conditional-select/multiply/divide/variable-shift sequence did not retire 21 instructions");
     const std::uint64_t expected_registers[] = {
       8u, 3u, 8u, 0xfffffffffffffffeull, 4u, 4u, 32u, 2u, 2u,
-      0x2000000000000002ull, 24u, 0xfffffffffffffff8ull,
-      0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull
+      0x4000000000000000ull, 24u, 0xfffffffffffffff8ull,
+      0xfffffff8ull, 0xfffffffcull, 0x7ffffffcull, 1u
     };
-    const unsigned register_ids[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+    const unsigned register_ids[] = {3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18};
     for (std::size_t i = 0; i < std::size(expected_registers); ++i) {
       const auto reg = register_ids[i];
       if (extended_integer_cpu.x[reg] != expected_registers[i] ||
