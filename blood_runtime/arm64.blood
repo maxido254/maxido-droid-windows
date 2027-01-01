@@ -377,6 +377,44 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
                 | (if zero { 0x40000000u32 } else { 0u32 })
             write_u32(mut state, 264u64, flags)
         }
+    } else if (insn & 0x1FE00000u32) == 0x1A000000u32 {
+        // ADC / ADCS / SBC / SBCS W/X.
+        let is64 = (insn >> 31u32) != 0u32
+        let sub = (insn & (1u32 << 30u32)) != 0u32
+        let set_flags = (insn & (1u32 << 29u32)) != 0u32
+        let rm = (insn >> 16u32) & 31u32
+        let width_mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let width = if is64 { 64u32 } else { 32u32 }
+        let left = reg_read(state, rn, false) & width_mask
+        let right = reg_read(state, rm, false) & width_mask
+        let operand = if sub { width_mask ^ right } else { right }
+        let flags = read_u32(state, 264u64)
+        let carry_in = if (flags & 0x20000000u32) != 0u32 { 1u64 } else { 0u64 }
+        let result = 0u64
+        let carry_out = false
+        if is64 {
+            let partial = left.wrapping_add(operand)
+            let carry_first = partial < left
+            result = partial.wrapping_add(carry_in)
+            let carry_second = result < partial
+            carry_out = carry_first || carry_second
+        } else {
+            let wide = left + operand + carry_in
+            result = wide & width_mask
+            carry_out = wide > width_mask
+        }
+        reg_write(mut state, rd, result & width_mask, is64, false)
+        if set_flags {
+            let sign_bit = 1u64 << (width - 1u32)
+            let negative = (result & sign_bit) != 0u64
+            let zero = (result & width_mask) == 0u64
+            let overflow = (((std.u64.MAX ^ (left ^ operand)) & (left ^ result)) & sign_bit) != 0u64
+            let next_flags = (if negative { 0x80000000u32 } else { 0u32 })
+                | (if zero { 0x40000000u32 } else { 0u32 })
+                | (if carry_out { 0x20000000u32 } else { 0u32 })
+                | (if overflow { 0x10000000u32 } else { 0u32 })
+            write_u32(mut state, 264u64, next_flags)
+        }
     } else if (insn & 0x1FE00000u32) == 0x1A800000u32 {
         // CSEL / CSINC / CSINV / CSNEG
         let is64 = (insn >> 31u32) != 0u32
