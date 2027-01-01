@@ -248,6 +248,35 @@ int main() {
             branch_reference.state().instructions_executed == branch_cpu.instructions_executed,
             "Blood and C++ B.cond/NZCV control-flow states diverged");
 
+    // TBZ taken followed by TBNZ not-taken; compare Blood DLL and reference interpreter.
+    constexpr std::uint64_t test_branch_base = base + 0x3000;
+    std::vector<std::uint8_t> test_branch_memory(64, 0);
+    put32(test_branch_memory, 0, 0x36000040u);
+    put32(test_branch_memory, 4, 0xD2800021u);
+    put32(test_branch_memory, 8, 0x37080040u);
+    put32(test_branch_memory, 12, 0xD2800042u);
+    put32(test_branch_memory, 16, 0xD4000001u);
+    atl::arm64::CpuState test_branch_cpu{};
+    test_branch_cpu.pc = test_branch_base;
+    const auto test_branch_result = backend.run(test_branch_cpu, test_branch_memory, test_branch_base, 16);
+    std::vector<std::uint8_t> test_branch_reference_memory(64, 0);
+    put32(test_branch_reference_memory, 0, 0x36000040u);
+    put32(test_branch_reference_memory, 4, 0xD2800021u);
+    put32(test_branch_reference_memory, 8, 0x37080040u);
+    put32(test_branch_reference_memory, 12, 0xD2800042u);
+    put32(test_branch_reference_memory, 16, 0xD4000001u);
+    atl::arm64::Interpreter test_branch_reference(test_branch_base, test_branch_reference_memory);
+    const auto test_branch_reference_result = test_branch_reference.run(16);
+    require(test_branch_result.halted && test_branch_result.instructions == 4 &&
+            test_branch_reference_result.halted &&
+            test_branch_reference_result.instructions == test_branch_result.instructions &&
+            test_branch_cpu.x[1] == 0u && test_branch_cpu.x[2] == 2u &&
+            test_branch_cpu.pc == test_branch_base + 20u &&
+            test_branch_reference.state().x[1] == test_branch_cpu.x[1] &&
+            test_branch_reference.state().x[2] == test_branch_cpu.x[2] &&
+            test_branch_reference.state().pc == test_branch_cpu.pc,
+            "Blood and C++ TBZ/TBNZ control-flow states diverged");
+
     std::cout << "Blood AArch64 ABI, adapter and differential smoke tests passed\n";
     return 0;
   } catch (const std::exception& error) {
