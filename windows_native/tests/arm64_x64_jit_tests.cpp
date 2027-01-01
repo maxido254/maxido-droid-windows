@@ -245,6 +245,43 @@ int main() {
             extended_register_actual_state.pc == extended_register_reference.state().pc,
             "JIT extended-register fallback diverged from reference interpreter");
 
+    // ADC/SBC families use the reference fallback and carry chained NZCV state.
+    std::vector<std::uint8_t> carry_arithmetic_memory(24, 0);
+    const std::uint32_t carry_arithmetic_ops[] = {
+      0x9A020020u, 0xBA050083u, 0xDA0800E6u, 0x7A0B0149u, 0xD4000001u
+    };
+    for (std::size_t i = 0; i < std::size(carry_arithmetic_ops); ++i)
+      put32(carry_arithmetic_memory, i * 4, carry_arithmetic_ops[i]);
+    auto carry_reference_memory = carry_arithmetic_memory;
+    Interpreter carry_reference(base, carry_reference_memory);
+    CpuState carry_actual_state{};
+    carry_actual_state.pc = base;
+    carry_reference.state().c = true;
+    carry_actual_state.c = true;
+    for (auto* state : {&carry_reference.state(), &carry_actual_state}) {
+      state->x[1] = 1u;
+      state->x[2] = 2u;
+      state->x[4] = 0x7FFFFFFFFFFFFFFFull;
+      state->x[5] = 0u;
+      state->x[7] = 10u;
+      state->x[8] = 3u;
+      state->x[10] = 0u;
+      state->x[11] = 0u;
+    }
+    const auto carry_expected = carry_reference.run(8);
+    const auto carry_actual = jit.run(carry_actual_state, carry_arithmetic_memory, base, 8);
+    require(carry_actual.halted && carry_expected.halted &&
+            carry_actual.instructions == 5 && carry_actual.instructions == carry_expected.instructions &&
+            carry_actual_state.x[0] == 4u &&
+            carry_actual_state.x[3] == 0x8000000000000000ull &&
+            carry_actual_state.x[6] == 6u && carry_actual_state.x[9] == 0xFFFFFFFFu &&
+            carry_actual_state.n == carry_reference.state().n &&
+            carry_actual_state.z == carry_reference.state().z &&
+            carry_actual_state.c == carry_reference.state().c &&
+            carry_actual_state.v == carry_reference.state().v &&
+            carry_actual_state.pc == carry_reference.state().pc,
+            "JIT ADC/SBC fallback diverged from reference interpreter");
+
     std::cout << "ARM64 x64 JIT differential tests passed; compiled blocks="
               << jit.compiled_blocks() << ", translated instructions="
               << jit.translated_instructions() << '\n';
