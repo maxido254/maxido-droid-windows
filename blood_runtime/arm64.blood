@@ -261,6 +261,59 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
                 | (if zero { 0x40000000u32 } else { 0u32 })
             write_u32(mut state, 264u64, flags)
         }
+    } else if (insn & 0x1F200000u32) == 0x0B200000u32 {
+        // ADD/SUB extended register W/X (UXTB/UXTH/UXTW/UXTX/SXTB/SXTH/SXTW/SXTX).
+        let is64 = (insn >> 31u32) != 0u32
+        let sub = (insn & (1u32 << 30u32)) != 0u32
+        let set_flags = (insn & (1u32 << 29u32)) != 0u32
+        let option = (insn >> 13u32) & 7u32
+        let amount = (insn >> 10u32) & 7u32
+        let rm = (insn >> 16u32) & 31u32
+        if amount > 4u32 || (!is64 && (option == 3u32 || option == 7u32)) {
+            return ERR_INSTRUCTION
+        }
+        let source_width = if (option & 3u32) == 0u32 { 8u32 }
+            else if (option & 3u32) == 1u32 { 16u32 }
+            else if (option & 3u32) == 2u32 { 32u32 }
+            else { 64u32 }
+        let sign_extend = (option & 4u32) != 0u32
+        let source_mask = if source_width == 64u32 {
+            std.u64.MAX
+        } else {
+            (1u64 << source_width) - 1u64
+        }
+        let width_mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let raw = reg_read(state, rm, false) & source_mask
+        let extended = if sign_extend && source_width < 64u32 &&
+            (raw & (1u64 << (source_width - 1u32))) != 0u64 {
+            raw | (std.u64.MAX ^ source_mask)
+        } else {
+            raw
+        }
+        let operand = (extended << amount) & width_mask
+        let left = reg_read(state, rn, !set_flags) & width_mask
+        let result = if sub {
+            left.wrapping_sub(operand) & width_mask
+        } else {
+            left.wrapping_add(operand) & width_mask
+        }
+        reg_write(mut state, rd, result, is64, !set_flags)
+        if set_flags {
+            let sign_bit = 1u64 << (if is64 { 63u32 } else { 31u32 })
+            let negative = (result & sign_bit) != 0u64
+            let zero = result == 0u64
+            let carry = if sub { left >= operand } else { result < left }
+            let overflow = if sub {
+                (((left ^ operand) & (left ^ result)) & sign_bit) != 0u64
+            } else {
+                (((std.u64.MAX ^ (left ^ operand)) & (left ^ result)) & sign_bit) != 0u64
+            }
+            let flags = (if negative { 0x80000000u32 } else { 0u32 })
+                | (if zero { 0x40000000u32 } else { 0u32 })
+                | (if carry { 0x20000000u32 } else { 0u32 })
+                | (if overflow { 0x10000000u32 } else { 0u32 })
+            write_u32(mut state, 264u64, flags)
+        }
     } else if (insn & 0x1F200000u32) == 0x0B000000u32 {
         // ADD/SUB shifted register W/X, including NZCV flag-setting forms.
         let is64 = (insn >> 31u32) != 0u32
