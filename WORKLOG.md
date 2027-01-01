@@ -97,3 +97,12 @@ in this session.
 - GCC AddressSanitizer/UndefinedBehaviorSanitizer build and CTest 8/8 passed.
 - Python unittest discovery 16/16 passed; DEX regression samples 5/5 passed.
 - No native MSVC Windows build, ART execution, JNI run, native ELF loading, ARM translation or real APK launch was performed. The new services are host bridge foundations, not proof of Android app compatibility.
+
+## 2027-01-01 — ARM64 integer and control-flow expansion
+
+- Expanded the Blood ARM64 interpreter and C++ reference interpreter with shifted-register ADD/SUB, logical shifted-register operations (including inverted operands and ANDS/BICS flag updates), NZCV-based B.cond, and TBZ/TBNZ branches.
+- Extended the Windows x64 first-tier JIT for shifted-register arithmetic/logical operations, inversion and ROR; added differential coverage for its interpreter fallback on B.cond/TBZ/TBNZ.
+- Added C ABI host differential tests comparing Blood DLL CPU state, NZCV, PC and retired instruction counts with the C++ interpreter.
+- Blood Windows x64 CI (push run 53172858641 and PR run 53172864701): 14/14 package tests passed; Blood DLL/header built; C ABI/adapter/differential smoke passed; synthetic ET_DYN and x64 JIT smoke checks passed.
+- Windows-native MSVC x64 workflow (run 53172722672): build passed; CTest 18/18 passed; Python unit suite 16/16 passed. General test workflow 53172858644 passed 16 Python/Dex tests.
+- Limits remain: the Blood DLL is an interpreter, the x64 JIT covers only a subset and falls back for unsupported operations, the ELF runner stops at the SVC host boundary, and the Blood backend is not wired into ART/JNI APK native-library loading. No real Android APK launch or Windows ART execution is claimed.
