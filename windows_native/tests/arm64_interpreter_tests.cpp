@@ -47,7 +47,7 @@ int main(){
     const auto conditional_result=conditional_cpu.run(10);
     require(conditional_result.halted && conditional_result.instructions==5 &&
             conditional_cpu.state().x[1]==0 && conditional_cpu.state().x[2]==2 &&
-            conditional_cpu.state().z && conditional_cpu.state().pc==base+24,
+            conditional_cpu.state().z && conditional_cpu.state().c && conditional_cpu.state().pc==base+24,
             "B.cond failed to follow the NZCV flags");
 
     std::vector<std::uint8_t> test_branch_mem(64,0);
