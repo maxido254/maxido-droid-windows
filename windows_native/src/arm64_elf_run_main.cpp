@@ -58,7 +58,9 @@ int main(int argc, char** argv) {
               << "Runs a mapped AArch64 ELF entry point through Blood or the native Windows x64 JIT.\n"
               << "SVC/BRK stop at the host boundary by default. --linux-syscalls enables a small "
                  "diagnostic Linux/AArch64 subset: write, getpid, gettid, clock_gettime, getrandom, "
-                 "exit and exit_group. This is not Android Bionic or a full Linux kernel.\n";
+                 "brk, anonymous/private mmap, exact munmap, exit and exit_group. "
+                 "File-backed mappings and page permissions are not implemented. "
+                 "This is not Android Bionic or a full Linux kernel.\n";
     return 2;
   }
   try {
