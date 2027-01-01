@@ -50,6 +50,18 @@ int main(){
             conditional_cpu.state().z && conditional_cpu.state().pc==base+24,
             "B.cond failed to follow the NZCV flags");
 
+    std::vector<std::uint8_t> test_branch_mem(64,0);
+    put32(test_branch_mem,0,0x36000040); // TBZ X0, #0, +8 (taken for zero)
+    put32(test_branch_mem,4,0xD2800021); // MOVZ X1, #1 (skipped)
+    put32(test_branch_mem,8,0x37080040); // TBNZ X0, #1, +8 (not taken for zero)
+    put32(test_branch_mem,12,0xD2800042); // MOVZ X2, #2
+    put32(test_branch_mem,16,0xD4000001);
+    atl::arm64::Interpreter test_branch_cpu(base,test_branch_mem);
+    const auto test_branch_result=test_branch_cpu.run(10);
+    require(test_branch_result.halted && test_branch_result.instructions==4 &&
+            test_branch_cpu.state().x[1]==0 && test_branch_cpu.state().x[2]==2,
+            "TBZ/TBNZ register-bit branch behavior failed");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
