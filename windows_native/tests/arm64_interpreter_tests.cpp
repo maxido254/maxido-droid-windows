@@ -226,6 +226,14 @@ int main(){
             !carry_arithmetic_cpu.state().c && !carry_arithmetic_cpu.state().v,
             "ADC/ADCS/SBC/SBCS carry propagation or NZCV semantics failed");
 
+    std::vector<std::uint8_t> reserved_carry_encoding(8, 0);
+    put32(reserved_carry_encoding, 0, 0x9A020420u); // ADC with reserved bit 10 set.
+    atl::arm64::Interpreter reserved_carry_cpu(base, reserved_carry_encoding);
+    bool reserved_carry_rejected = false;
+    try { reserved_carry_cpu.step(); }
+    catch (const atl::arm64::CpuError&) { reserved_carry_rejected = true; }
+    require(reserved_carry_rejected, "ADC/SBC reserved encoding bits must fail closed");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
