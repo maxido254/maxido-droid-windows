@@ -8,6 +8,7 @@
 #endif
 
 #include <array>
+#include <sstream>
 #include <utility>
 
 namespace atl::blood {
@@ -145,7 +146,30 @@ arm64::RunResult TranslationBackend::run(arm64::CpuState& cpu,
     switch (retired) {
       case -1: throw BackendError("Blood ARM64 backend rejected the CPU state or guest memory");
       case -2: throw BackendError("Blood ARM64 backend detected an out-of-range guest memory access");
-      case -3: throw BackendError("Blood ARM64 backend encountered an unsupported AArch64 instruction");
+      case -3: {
+        const auto pc = read64(256);
+        const auto read_instruction = [&](std::uint64_t address, std::uint32_t& value) {
+          if (address < guest_base) return false;
+          const auto offset = address - guest_base;
+          if (offset > guest_memory.size() || guest_memory.size() - static_cast<std::size_t>(offset) < 4)
+            return false;
+          const auto at = static_cast<std::size_t>(offset);
+          value = static_cast<std::uint32_t>(guest_memory[at]) |
+                  (static_cast<std::uint32_t>(guest_memory[at + 1]) << 8) |
+                  (static_cast<std::uint32_t>(guest_memory[at + 2]) << 16) |
+                  (static_cast<std::uint32_t>(guest_memory[at + 3]) << 24);
+          return true;
+        };
+        std::uint32_t current = 0, previous = 0;
+        std::ostringstream detail;
+        detail << "Blood ARM64 backend encountered an unsupported AArch64 instruction at PC=0x"
+               << std::hex << pc;
+        if (read_instruction(pc, current))
+          detail << " current=0x" << current;
+        if (pc >= 4 && read_instruction(pc - 4, previous))
+          detail << " previous=0x" << previous;
+        throw BackendError(detail.str());
+      }
       case -4: throw BackendError("Blood ARM64 backend exhausted its instruction budget");
       default: throw BackendError("Blood ARM64 backend returned an unknown execution status");
     }
