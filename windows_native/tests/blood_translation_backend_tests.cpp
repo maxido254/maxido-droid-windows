@@ -239,11 +239,12 @@ int main() {
     require(branch_result.halted && branch_result.instructions == 5 &&
             branch_reference_result.halted &&
             branch_reference_result.instructions == branch_result.instructions &&
-            branch_cpu.x[1] == 0u && branch_cpu.x[2] == 2u && branch_cpu.z &&
+            branch_cpu.x[1] == 0u && branch_cpu.x[2] == 2u && branch_cpu.z && branch_cpu.c &&
             branch_cpu.pc == branch_base + 24u &&
             branch_reference.state().x[1] == branch_cpu.x[1] &&
             branch_reference.state().x[2] == branch_cpu.x[2] &&
             branch_reference.state().z == branch_cpu.z &&
+            branch_reference.state().c == branch_cpu.c &&
             branch_reference.state().pc == branch_cpu.pc &&
             branch_reference.state().instructions_executed == branch_cpu.instructions_executed,
             "Blood and C++ B.cond/NZCV control-flow states diverged");
