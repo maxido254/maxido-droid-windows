@@ -153,6 +153,48 @@ int main(){
     catch (const atl::arm64::CpuError&) { invalid_logical_rejected = true; }
     require(invalid_logical_rejected, "reserved logical-immediate mask must fail closed");
 
+    // Extended-register ADD/SUB: UXTB, UXTW, SXTH, SXTW and shifted SP form.
+    std::vector<std::uint8_t> extended_register_memory(32, 0);
+    const std::uint32_t extended_register_ops[] = {
+      0x8B224020u, // ADD X0, X1, W2, UXTW
+      0xAB25C883u, // ADDS X3, X4, W5, SXTW #2
+      0xCB2804E6u, // SUB X6, X7, W8, UXTB #1
+      0x6B2BA149u, // SUBS W9, W10, W11, SXTH
+      0x8B2C4FFFu, // ADD SP, SP, W12, UXTW #3
+      0xD4000001u  // SVC
+    };
+    for (std::size_t i = 0; i < std::size(extended_register_ops); ++i)
+      put32(extended_register_memory, i * 4, extended_register_ops[i]);
+    atl::arm64::Interpreter extended_register_cpu(base, extended_register_memory);
+    extended_register_cpu.state().x[1] = 0x10u;
+    extended_register_cpu.state().x[2] = 0xFFFFFFFFu;
+    extended_register_cpu.state().x[4] = 5u;
+    extended_register_cpu.state().x[5] = 0xFFFFFFFFu;
+    extended_register_cpu.state().x[7] = 20u;
+    extended_register_cpu.state().x[8] = 0xFFu;
+    extended_register_cpu.state().x[10] = 100u;
+    extended_register_cpu.state().x[11] = 0xFFFF8001u;
+    extended_register_cpu.state().sp = 1000u;
+    extended_register_cpu.state().x[12] = 3u;
+    const auto extended_register_result = extended_register_cpu.run(8);
+    require(extended_register_result.halted && extended_register_result.instructions == 6 &&
+            extended_register_cpu.state().x[0] == 0x10000000Full &&
+            extended_register_cpu.state().x[3] == 1u &&
+            extended_register_cpu.state().x[6] == 0xFFFFFFFFFFFFFE16ull &&
+            extended_register_cpu.state().x[9] == 32867u &&
+            extended_register_cpu.state().sp == 1024u &&
+            !extended_register_cpu.state().n && !extended_register_cpu.state().z &&
+            !extended_register_cpu.state().c && !extended_register_cpu.state().v,
+            "extended-register ADD/SUB extension, shift, SP or NZCV semantics failed");
+
+    std::vector<std::uint8_t> invalid_extended_register(8, 0);
+    put32(invalid_extended_register, 0, (0x8B224020u & ~(7u << 10u)) | (5u << 10u));
+    atl::arm64::Interpreter invalid_extended_cpu(base, invalid_extended_register);
+    bool invalid_extended_rejected = false;
+    try { invalid_extended_cpu.step(); }
+    catch (const atl::arm64::CpuError&) { invalid_extended_rejected = true; }
+    require(invalid_extended_rejected, "extended-register shift greater than four must fail closed");
+
     std::vector<std::uint8_t> bad(4,0);
     put32(bad,0,0xFFFFFFFF);
     atl::arm64::Interpreter bad_cpu(base,bad);
