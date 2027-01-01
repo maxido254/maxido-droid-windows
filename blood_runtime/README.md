@@ -9,7 +9,7 @@ separate Windows x64 basic-block JIT for the core integer subset.
 
 - Explicit 280-byte little-endian guest CPU state.
 - Bounds-checked AArch64 instruction fetch and guest memory accesses.
-- MOVZ/MOVK; ADD/SUB immediate and shifted-register arithmetic with NZCV updates;
+- MOVZ/MOVK; ADD/SUB immediate, shifted-register and extended-register arithmetic with NZCV updates;
   AND/ORR/EOR/ANDS logical-immediate bitmasks and shifted-register logical forms
   (including inverted operands and ANDS/BICS NZCV); CSEL/CSINC/CSINV/CSNEG
   conditional selects; MADD/MSUB multiply-accumulate; UDIV/SDIV signed and
@@ -25,7 +25,7 @@ The Windows host also includes a runtime-generated x64 basic-block compiler
 (`atl::arm64::X64Jit`). It emits native x64 for NOP, MOVZ/MOVK, non-flag-setting
 ADD/SUB immediate and shifted-register arithmetic, AND/ORR/EOR shifted-register
 operations (including inverted operands), and LSL/LSR/ASR/ROR logical shifts,
-ADR/ADRP, B/BL and CBZ/CBNZ. Newly supported CSEL-family, MADD/MSUB, divide and
+ADR/ADRP, B/BL and CBZ/CBNZ. Newly supported extended-register ADD/SUB, CSEL-family, MADD/MSUB, divide and
 variable-shift instructions currently use the one-instruction C++ reference fallback,
 alongside logical-immediate operations, B.cond, TBZ/TBNZ, flag-setting
 arithmetic/logical operations and other unsupported encodings. Blocks use W^X memory
