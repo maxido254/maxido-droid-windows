@@ -16,7 +16,7 @@ separate Windows x64 basic-block JIT for the core integer subset.
   unsigned division; LSLV/LSRV/ASRV/RORV variable shifts.
 - LSL/LSR/ASR shifts for arithmetic and LSL/LSR/ASR/ROR for logical operands.
 - B/BL, B.cond, BR/RET, CBZ/CBNZ and TBZ/TBNZ control flow; ADR/ADRP; scalar
-  unsigned-offset LDR/STR for 8/16/32/64-bit values; NOP; SVC/BRK host stop boundaries.
+  unsigned-offset LDR/STR for 8/16/32/64-bit values; NOP; SVC/BRK host trap boundaries.
 - Unsupported instructions and invalid guest memory accesses fail closed.
 - C ABI exports: `atl_blood_arm64_abi_version`, `atl_blood_arm64_step`,
   and `atl_blood_arm64_run`.
@@ -33,8 +33,13 @@ arithmetic/logical operations and other unsupported encodings. Blocks use W^X me
 permissions and exact instruction-budget checks. This is a first JIT tier, not full
 AArch64 ISA coverage or a persistent block cache. The Blood DLL itself remains a
 bounded interpreter and is not yet the full JIT backend. Linux builds do not execute
-the Windows x64 machine-code emitter. The runtime still lacks Linux/Android syscall
-dispatch, Android Bionic, JNI, ART, kernel Binder, and Android framework integration.
+the Windows x64 machine-code emitter. The ELF host runner can optionally service a small Linux/AArch64 SVC subset after the Blood DLL returns from an SVC trap. It handles only `write` to stdout/stderr, `getpid`, `gettid`, `clock_gettime` for realtime/monotonic clocks, `getrandom`, `exit` and `exit_group`; unknown calls return `-ENOSYS`. This is diagnostic host glue, not a Linux kernel, a security sandbox, Android Bionic or a full syscall ABI. Memory mapping, file I/O, futexes, signals, thread/process creation, JNI, ART, kernel Binder and Android framework integration remain absent.
+
+
+
+## SVC diagnostic runner
+
+The default ELF runner still stops at SVC/BRK. Pass `--linux-syscalls` to opt into the bounded host subset; the synthetic Windows CI image executes `exit(0)` through both the Blood DLL and x64 JIT path. This does not make the Blood interpreter a kernel and does not enable APK/JNI execution.
 
 ## Build on Windows
 
