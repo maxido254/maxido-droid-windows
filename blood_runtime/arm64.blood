@@ -87,6 +87,53 @@ priv fn shift_operand(value: u64, shift_type: u32, amount: u32, width: u32, mask
     }
 }
 
+priv fn logical_immediate_mask(n: u32, immr: u32, imms: u32, width: u32) -> Option<u64> {
+    let selector = (n << 6u32) | ((!imms) & 0x3Fu32)
+    let len = if selector >= 64u32 {
+        6u32
+    } else if selector >= 32u32 {
+        5u32
+    } else if selector >= 16u32 {
+        4u32
+    } else if selector >= 8u32 {
+        3u32
+    } else if selector >= 4u32 {
+        2u32
+    } else if selector >= 2u32 {
+        1u32
+    } else {
+        0u32
+    }
+    if len == 0u32 { return .None }
+    let element_size = 1u32 << len
+    if element_size > width { return .None }
+    let levels = element_size - 1u32
+    if (imms & levels) == levels { return .None }
+    let s = imms & levels
+    let r = immr & levels
+    let ones = s + 1u32
+    let element_mask = if element_size == 64u32 {
+        std.u64.MAX
+    } else {
+        (1u64 << element_size) - 1u64
+    }
+    let ones_mask = if ones == 64u32 {
+        std.u64.MAX
+    } else {
+        (1u64 << ones) - 1u64
+    }
+    let element = if r == 0u32 {
+        ones_mask
+    } else {
+        ((ones_mask >> r) | (ones_mask << (element_size - r))) & element_mask
+    }
+    let result = 0u64
+    for repeat in 0u32..(width / element_size) {
+        result = result | (element << (repeat * element_size))
+    }
+    .Some(result)
+}
+
 priv fn condition_holds(state: [u8], condition: u32) -> bool {
     if condition >= 14u32 { return true }
     let flags = read_u32(state, 264u64)
@@ -185,6 +232,35 @@ pub fn step(mut state: [u8], mut memory: [u8], base: u64) -> i32 {
         let immediate = ((insn >> 5u32) & 0xFFFFu32).to_u64() << shift
         let value = (previous & (std.u64.MAX ^ mask)) | immediate
         reg_write(mut state, rd, value, is64, false)
+    } else if (insn & 0x1F800000u32) == 0x12000000u32 {
+        // AND / ORR / EOR / ANDS logical immediate bitmask.
+        let is64 = (insn >> 31u32) != 0u32
+        let opc = (insn >> 29u32) & 3u32
+        let n = (insn >> 22u32) & 1u32
+        let immr = (insn >> 16u32) & 0x3Fu32
+        let imms = (insn >> 10u32) & 0x3Fu32
+        let width = if is64 { 64u32 } else { 32u32 }
+        let immediate = match logical_immediate_mask(n, immr, imms, width) {
+            .Some(value) => value,
+            .None => return ERR_INSTRUCTION,
+        }
+        let mask = if is64 { std.u64.MAX } else { 0xFFFFFFFFu64 }
+        let left = reg_read(state, rn, false) & mask
+        let result = if opc == 0u32 || opc == 3u32 {
+            left & immediate
+        } else if opc == 1u32 {
+            left | immediate
+        } else {
+            left ^ immediate
+        } & mask
+        reg_write(mut state, rd, result, is64, false)
+        if opc == 3u32 {
+            let negative = (result & (1u64 << (width - 1u32))) != 0u64
+            let zero = result == 0u64
+            let flags = (if negative { 0x80000000u32 } else { 0u32 })
+                | (if zero { 0x40000000u32 } else { 0u32 })
+            write_u32(mut state, 264u64, flags)
+        }
     } else if (insn & 0x1F200000u32) == 0x0B000000u32 {
         // ADD/SUB shifted register W/X, including NZCV flag-setting forms.
         let is64 = (insn >> 31u32) != 0u32
