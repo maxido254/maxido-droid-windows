@@ -194,6 +194,14 @@ void Interpreter::step() {
       const auto displacement = sign_extend((insn >> 5) & 0x7ffffu, 19) * 4;
       state_.pc = static_cast<std::uint64_t>(static_cast<std::int64_t>(pc) + displacement);
     }
+  } else if (matches(insn, 0x7E000000U, 0x36000000U)) { // TBZ / TBNZ
+    const bool nonzero = (insn & (1u << 24)) != 0;
+    const unsigned bit = ((insn >> 26) & 0x20u) | ((insn >> 19) & 0x1fu);
+    const bool set = (reg(rd) & (std::uint64_t{1} << bit)) != 0;
+    if (set == nonzero) {
+      const auto displacement = sign_extend((insn >> 5) & 0x3fffu, 14) * 4;
+      state_.pc = static_cast<std::uint64_t>(static_cast<std::int64_t>(pc) + displacement);
+    }
   } else if (matches(insn, 0x7C000000U, 0x14000000U)) { // B / BL
     const auto displacement = sign_extend(insn & 0x03ffffffU, 26) << 2;
     if ((insn & 0x80000000U) != 0) state_.x[30] = pc + 4;
